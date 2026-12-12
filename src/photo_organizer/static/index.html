@@ -465,7 +465,8 @@
           </div>
           <div class="swipe-header-controls">
             <select id="swipe-scope-select" aria-label="Alcance de depuración"></select>
-            <button id="btn-swipe-apply" type="button" class="btn primary small" disabled>Aplicar limpieza (0)</button>
+            <button id="btn-open-quarantine" type="button" class="btn secondary small">Ver cuarentena</button>
+            <button id="btn-swipe-apply" type="button" class="btn primary small" disabled>Mover a cuarentena (0)</button>
             <button id="btn-swipe-close" type="button" class="btn secondary small">Salir (Esc)</button>
           </div>
         </header>
@@ -486,6 +487,20 @@
             <button id="btn-swipe-keep" type="button" class="btn primary">Se queda (D) →</button>
           </div>
         </footer>
+      </div>
+    </dialog>
+
+    <dialog id="quarantine-modal" class="modal">
+      <div class="modal-body">
+        <div class="modal-header-row">
+          <h3>Cuarentena (<span id="quarantine-count">0</span>)</h3>
+          <button id="btn-quarantine-close" type="button" class="btn secondary small">Cerrar</button>
+        </div>
+        <div id="quarantine-list" class="quarantine-list"></div>
+        <div class="modal-actions">
+          <button id="btn-quarantine-empty" type="button" class="btn secondary small">Vaciar definitivamente</button>
+          <button id="btn-quarantine-restore-all" type="button" class="btn primary small">Restaurar todo</button>
+        </div>
       </div>
     </dialog>
 

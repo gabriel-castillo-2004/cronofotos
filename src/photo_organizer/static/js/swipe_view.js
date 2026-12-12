@@ -1,6 +1,7 @@
 /** Fullscreen Tinder-style Swipe curation mode for desktop keyboard and mobile touch. */
 
 import * as api from "./api.js";
+import { bindQuarantineModal } from "./quarantine_view.js";
 import { el, pushActivity, showToast, state } from "./state.js";
 
 const VIDEO_EXTS = new Set([".mp4", ".mov", ".m4v", ".avi", ".mkv", ".3gp", ".webm", ".mts", ".m2ts"]);
@@ -37,7 +38,7 @@ function updateSwipeCounter() {
     counter.textContent = `${cur} / ${swipeTotal} · Conservadas: ${keptCount} · Descartadas: ${discardIds.length}`;
   }
   if (applyBtn) {
-    applyBtn.textContent = `Aplicar limpieza (${discardIds.length})`;
+    applyBtn.textContent = `Mover a cuarentena (${discardIds.length})`;
     applyBtn.disabled = discardIds.length === 0;
   }
 }
@@ -226,8 +227,8 @@ export function bindSwipeEvents(refreshCallback) {
     if (!discardIds.length) return;
     try {
       const res = await api.applySwipeCuration({ discard_ids: discardIds, job_id: state.jobId });
-      pushActivity(`Limpieza Swipe: ${res.excluded_count} excluidas, ${res.deleted_files} borradas.`);
-      showToast(`Limpieza aplicada: ${res.excluded_count} excluidas (${res.deleted_files} archivos borrados).`, "ok");
+      pushActivity(`Cuarentena Swipe: ${res.quarantined_count} movidas, ${res.deleted_mirror_files} quitadas de Drive.`);
+      showToast(`Movidas a cuarentena: ${res.quarantined_count} (${res.moved_files} archivos movidos).`, "ok");
       discardIds = [];
       await onSwipeMutated();
       await loadSwipePage(1, false);
@@ -235,6 +236,7 @@ export function bindSwipeEvents(refreshCallback) {
       showToast(err.message, "error");
     }
   });
+  bindQuarantineModal(refreshCallback);
   bindTouchGestures();
   document.addEventListener("keydown", (ev) => {
     if (!modal?.open) return;

@@ -226,6 +226,15 @@ def _default_drive_mirror_dir() -> Path | None:
     return Path(raw) if raw else None
 
 
+def _default_quarantine_dir() -> Path:
+    _load_dotenv()
+    raw = os.environ.get(
+        "CRONOFOTOS_QUARANTINE_DIR",
+        r"C:\Users\Angel laptopJaz\Documents\CronoFotos\FotosDescartadas",
+    ).strip()
+    return Path(raw or r"C:\Users\Angel laptopJaz\Documents\CronoFotos\FotosDescartadas")
+
+
 @dataclass
 class OrganizerConfig:
     """Runtime configuration for local photo organizer."""
@@ -234,6 +243,7 @@ class OrganizerConfig:
     thumb_cache_dir: Path = field(default_factory=lambda: Path("data/thumbs"))
     export_dir: Path = field(default_factory=_default_export_dir)
     drive_mirror_dir: Path | None = field(default_factory=_default_drive_mirror_dir)
+    quarantine_dir: Path = field(default_factory=_default_quarantine_dir)
     exiftool_path: str | None = None
     ffmpeg_path: str | None = None
     time_gap_hours: float = 4.0

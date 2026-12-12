@@ -15,9 +15,16 @@ from photo_organizer.api.schemas import (
     CurateApplyRequest,
     FaceClusterUpdateRequest,
     FaceDiscoverRequest,
+    QuarantineRestoreRequest,
 )
 from photo_organizer.services.app_core import _LocalAppCore
-from photo_organizer.services.curate_service import apply_swipe_curation, resolve_media_file_path
+from photo_organizer.services.curate_service import (
+    apply_swipe_curation,
+    empty_quarantine,
+    list_quarantined_items,
+    resolve_media_file_path,
+    restore_quarantined_items,
+)
 from photo_organizer.services.smart_albums_service import ApiError
 
 
@@ -117,6 +124,24 @@ def register_media_routes(app: FastAPI, core: _LocalAppCore) -> None:
             payload.discard_ids,
             payload.job_id,
         )
+
+    @app.get("/api/curate/quarantine")
+    async def list_quarantine_route(job_id: str | None = None) -> dict[str, Any]:
+        return await asyncio.to_thread(list_quarantined_items, core.cfg.db_path, job_id)
+
+    @app.post("/api/curate/quarantine/restore")
+    async def restore_quarantine_route(payload: QuarantineRestoreRequest) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            restore_quarantined_items,
+            core.cfg.db_path,
+            core.cfg,
+            [str(i) for i in payload.item_ids],
+            payload.job_id,
+        )
+
+    @app.delete("/api/curate/quarantine")
+    async def empty_quarantine_route(job_id: str | None = None) -> dict[str, Any]:
+        return await asyncio.to_thread(empty_quarantine, core.cfg.db_path, core.cfg, job_id)
 
     @app.get("/api/media/{item_id}/file")
     async def get_media_file(item_id: str) -> FileResponse:

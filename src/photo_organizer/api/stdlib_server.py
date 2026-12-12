@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.server
+import ipaddress
 import json
 from pathlib import Path
 from typing import Any
@@ -21,14 +22,26 @@ _STATIC_MAP = {
 }
 
 
+def _is_local_or_lan_host(host: str) -> bool:
+    if not host:
+        return True
+    if host in ALLOWED_HOSTS:
+        return True
+    try:
+        ip = ipaddress.ip_address(host.strip("[]"))
+        return ip.is_loopback or ip.is_private
+    except ValueError:
+        return False
+
+
 def is_allowed_origin(method: str, host_header: str, origin: str | None) -> tuple[bool, str]:
     """Validate Host and Origin headers for mutating HTTP methods."""
     if method not in {"POST", "PUT", "PATCH", "DELETE"}:
         return True, ""
-    host = host_header.split(":")[0].lower()
-    if host and host not in ALLOWED_HOSTS:
+    host = host_header.rsplit(":", 1)[0].lower()
+    if not _is_local_or_lan_host(host):
         return False, "Forbidden Host"
-    if origin and (urlparse(origin).hostname or "").lower() not in ALLOWED_HOSTS:
+    if origin and not _is_local_or_lan_host((urlparse(origin).hostname or "").lower()):
         return False, "Forbidden Origin"
     return True, ""
 

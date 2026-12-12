@@ -345,3 +345,8 @@ progress#progress-bar { width: 100%; height: 6px; border-radius: 999px; overflow
 .swipe-pill-keep { right: 1rem; background: #16a34a; color: #fff; }
 .swipe-footer { display: grid; gap: 0.5rem; justify-items: center; text-align: center; }
 .swipe-btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; justify-content: center; }
+.quarantine-list { max-height: 48vh; overflow-y: auto; display: grid; gap: 0.4rem; }
+.quarantine-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.8rem;
+}
