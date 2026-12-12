@@ -14,6 +14,7 @@ from photo_organizer.clustering import ClusterItem, cluster_and_stage_items, off
 from photo_organizer.config import IGNORED_SIDECAR_EXTENSIONS
 from photo_organizer.db import SingleWriterQueue, open_connection, recompute_filenames
 from photo_organizer.domain.taxonomy import is_generic_export_name
+from photo_organizer.services.catalog_service import load_exported_folder_hints, snap_to_existing_folder
 from photo_organizer.services.library_index import DEFAULT_BATCH_SIZE
 
 
@@ -268,9 +269,21 @@ def cluster_and_persist_items(
         antigravity_cli=antigravity_cli,
         ai_model=ai_model,
     )
+    conn_h = open_connection(db_path)
+    try:
+        jrow = conn_h.execute("SELECT dest_dir FROM jobs WHERE id = ?", (jid,)).fetchone()
+        dest_p = Path(str(jrow["dest_dir"])) if jrow and jrow["dest_dir"] else Path(".")
+    finally:
+        conn_h.close()
+    existing_hints = load_exported_folder_hints(db_path, dest_p)
+    snapped_folders: set[str] = set()
     for ci in cluster_inputs:
         info = staged[ci.id]
         tf = folder_renames.get(info["target_folder"], info["target_folder"])
+        snapped = snap_to_existing_folder(tf, info.get("location_label"), ci.captured_at, existing_hints)
+        if snapped != tf:
+            snapped_folders.add(snapped)
+            tf = snapped
         info["target_folder"] = tf
         if tf.startswith("_Revision_Manual"):
             snapshot.manual_review_count += 1
@@ -284,11 +297,12 @@ def cluster_and_persist_items(
             (tf, info["target_filename"], info["location_label"], info["route_reason"], ci.id),
         )
     writer.flush()
-    if folder_renames:
+    touched_all = set(folder_renames.values()) | snapped_folders
+    if touched_all:
         conn_rc = open_connection(db_path)
         try:
             with conn_rc:
-                for new_tf in set(folder_renames.values()):
+                for new_tf in touched_all:
                     recompute_filenames(conn_rc, jid, new_tf)
         finally:
             conn_rc.close()

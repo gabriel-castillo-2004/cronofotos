@@ -302,6 +302,7 @@ class _LocalAppCore:
         solo_primer_lote: bool = False,
         incremental_mode: bool | None = None,
         master_index_path: str | None = None,
+        only_pending: bool = True,
     ) -> dict[str, Any]:
         return execute_export_tree(
             self.cfg.db_path,
@@ -311,6 +312,7 @@ class _LocalAppCore:
             batch_size=batch_size,
             solo_primer_lote=solo_primer_lote,
             incremental_mode=incremental_mode,
+            only_pending=only_pending,
             master_index_path=master_index_path,
         )
 

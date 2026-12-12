@@ -59,4 +59,5 @@ def register_export_routes(app: FastAPI, core: _LocalAppCore) -> None:
             payload.solo_primer_lote,
             payload.incremental_mode,
             payload.master_index_path,
+            payload.only_pending,
         )

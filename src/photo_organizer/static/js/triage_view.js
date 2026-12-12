@@ -129,7 +129,8 @@ export function bindExportSummaryEvents() {
           <div><strong>Duplicados omitidos:</strong> ${s.duplicates_count}</div>
           <div><strong>Pendientes en _Revision_Manual:</strong> ${s.manual_review_count}</div>
           <div><strong>Carpeta destino:</strong> <span class="mono-wrap">${escapeHtml(s.dest_dir)}</span></div>
-          <div><strong>Espacio requerido:</strong> ${sizeTxt}</div>`;
+          <div><strong>Espacio requerido:</strong> ${sizeTxt}</div>
+          <div class="muted">Modo delta activo: solo se copiarán archivos pendientes (only_pending).</div>`;
       }
       el("export-summary-modal")?.showModal();
     } catch (err) {
@@ -146,7 +147,8 @@ export function bindExportSummaryEvents() {
         job_id: state.jobId,
         batch_size: Number(el("batch-size")?.value || 100),
         solo_primer_lote: Boolean(el("solo-primer-lote")?.checked),
-        incremental_mode: Boolean(el("incremental-mode")?.checked),
+        incremental_mode: true,
+        only_pending: true,
         master_index_path: el("master-index-path")?.value.trim() || null,
       });
       el("btn-open-dest")?.classList.remove("hidden");

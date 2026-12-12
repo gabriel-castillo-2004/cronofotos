@@ -13,6 +13,7 @@ from typing import Any, Callable
 from photo_organizer.config import IGNORED_SIDECAR_EXTENSIONS, to_win_long_path
 from photo_organizer.db import open_connection
 from photo_organizer.media import MediaMetadataService
+from photo_organizer.services.catalog_service import generate_master_catalog
 from photo_organizer.worker import (
     MASTER_INDEX_FILENAME,
     compute_sha256_streaming,
@@ -40,9 +41,10 @@ def cleanup_orphaned_tmp_files(dest_dir: Path) -> int:
     return removed
 
 
-def _should_skip_row(row: Any, incremental_mode: bool) -> bool:
+def _should_skip_row(row: Any, incremental_mode: bool, only_pending: bool = True) -> bool:
     return bool(
-        row["export_state"] == "VERIFIED"
+        row["export_state"] in ("VERIFIED", "EXPORTED", "EXCLUDED")
+        or (only_pending and row["export_state"] != "PENDING_EXPORT")
         or row["route_reason"] in OMITTED_ROUTE_REASONS
         or (incremental_mode and bool(row["is_duplicate"]))
         or row["is_placeholder"]
@@ -106,7 +108,7 @@ def _export_single_row(
         raise RuntimeError("Simulated mid-export crash")
 
     os.replace(to_win_long_path(tmp_path), to_win_long_path(final_path))
-    conn.execute("UPDATE media_items SET export_state = 'VERIFIED' WHERE id = ?", (row["id"],))
+    conn.execute("UPDATE media_items SET export_state = 'EXPORTED' WHERE id = ?", (row["id"],))
     conn.commit()
 
     file_size = final_path.stat().st_size if final_path.exists() else 0
@@ -150,6 +152,7 @@ def _export_chunk(
     *,
     global_idx: int,
     incremental_mode: bool,
+    only_pending: bool,
     crash_after: int | None,
     pause_event: threading.Event | None,
 ) -> tuple[int, int]:
@@ -158,7 +161,7 @@ def _export_chunk(
         global_idx += 1
         if pause_event is not None:
             pause_event.wait()
-        if _should_skip_row(row, incremental_mode):
+        if _should_skip_row(row, incremental_mode, only_pending=only_pending):
             stats["skipped"] += 1
             binfo["processed_items"] += 1
             continue
@@ -197,6 +200,7 @@ def run_two_phase_export(
     batch_size: int = 100,
     solo_primer_lote: bool = False,
     incremental_mode: bool = False,
+    only_pending: bool = True,
     master_index_path: str | Path | None = None,
     pause_event: threading.Event | None = None,
     on_batch_progress: Callable[[list[dict[str, Any]]], None] | None = None,
@@ -236,7 +240,7 @@ def run_two_phase_export(
         global_idx = -1
         for b_idx, chunk in enumerate(chunks):
             binfo = batches_info[b_idx]
-            if all(_should_skip_row(r, incremental_mode) for r in chunk):
+            if all(_should_skip_row(r, incremental_mode, only_pending=only_pending) for r in chunk):
                 global_idx += len(chunk)
                 binfo["status"], binfo["processed_items"] = "completado", len(chunk)
                 stats["skipped"] += len(chunk)
@@ -254,6 +258,7 @@ def run_two_phase_export(
                 stats,
                 global_idx=global_idx,
                 incremental_mode=incremental_mode,
+                only_pending=only_pending,
                 crash_after=crash_after,
                 pause_event=pause_event,
             )
@@ -265,6 +270,7 @@ def run_two_phase_export(
     finally:
         conn.close()
         _save_export_indexes(db_path, dest_dir, lib_index, master_index_path)
+        catalog_info = generate_master_catalog(db_path, dest_dir, job_id=job_id)
 
     return {
         "exported": stats["exported"],
@@ -277,5 +283,8 @@ def run_two_phase_export(
         "cleaned_tmp": cleaned,
         "batch_size": eff_batch,
         "solo_primer_lote": solo_primer_lote,
+        "only_pending": only_pending,
+        "catalog_md": catalog_info["md_path"],
+        "catalog_json": catalog_info["json_path"],
         "batches": batches_info,
     }

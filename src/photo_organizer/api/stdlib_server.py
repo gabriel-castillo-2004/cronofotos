@@ -165,6 +165,7 @@ def _handle_post_api(core: _LocalAppCore, path: str, body: dict[str, Any]) -> An
             solo_primer_lote=bool(body.get("solo_primer_lote", False)),
             incremental_mode=body.get("incremental_mode"),
             master_index_path=body.get("master_index_path"),
+            only_pending=bool(body.get("only_pending", True)),
         ),
         "/api/open-destination": lambda: core.open_destination(body.get("job_id"), body.get("path")),
         "/api/system/open-folder": lambda: core.open_system_folder(body.get("job_id"), body.get("path")),

@@ -134,6 +134,7 @@ class ExportRequest(BaseModel):
     batch_size: int = 100
     solo_primer_lote: bool = False
     incremental_mode: bool | None = None
+    only_pending: bool = True
     master_index_path: str | None = None
 
 

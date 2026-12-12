@@ -155,6 +155,7 @@ def execute_export_tree(
     batch_size: int = 100,
     solo_primer_lote: bool = False,
     incremental_mode: bool | None = None,
+    only_pending: bool = True,
     master_index_path: str | None = None,
 ) -> dict[str, Any]:
     """Run two-phase export for a job."""
@@ -178,6 +179,7 @@ def execute_export_tree(
         batch_size=int(batch_size or 100),
         solo_primer_lote=bool(solo_primer_lote),
         incremental_mode=eff_inc,
+        only_pending=bool(only_pending),
         master_index_path=eff_master,
     )
 

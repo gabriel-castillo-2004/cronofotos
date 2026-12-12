@@ -188,7 +188,7 @@ def test_mod10_03_export_batches_solo_primer_lote_and_resume_without_repeat(tmp_
     conn = open_connection(cfg.db_path)
     try:
         verified = conn.execute(
-            "SELECT COUNT(*) AS cnt FROM media_items WHERE job_id = ? AND export_state = 'VERIFIED'",
+            "SELECT COUNT(*) AS cnt FROM media_items WHERE job_id = ? AND export_state IN ('VERIFIED', 'EXPORTED')",
             (job_id,),
         ).fetchone()["cnt"]
         assert verified == len(initial_files)
