@@ -190,12 +190,50 @@ def resolve_cli_binary(
     return None
 
 
+def _load_dotenv(env_path: Path | None = None) -> None:
+    """Load key=value pairs from .env into os.environ without overwriting existing vars."""
+    candidate = env_path or (Path.cwd() / ".env")
+    if not candidate.is_file():
+        return
+    try:
+        for raw_line in candidate.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key:
+                os.environ.setdefault(key, val)
+    except OSError:
+        return
+
+
+def _default_export_dir() -> Path:
+    _load_dotenv()
+    raw = os.environ.get(
+        "CRONOFOTOS_EXPORT_DIR",
+        r"C:\Users\Angel laptopJaz\Documents\CronoFotos\FotosOrganizadas",
+    ).strip()
+    return Path(raw or r"C:\Users\Angel laptopJaz\Documents\CronoFotos\FotosOrganizadas")
+
+
+def _default_drive_mirror_dir() -> Path | None:
+    _load_dotenv()
+    if "CRONOFOTOS_DRIVE_MIRROR_DIR" not in os.environ:
+        return Path(r"G:\Mi unidad\Multimedia\Fotos_Organizadas")
+    raw = os.environ.get("CRONOFOTOS_DRIVE_MIRROR_DIR", "").strip()
+    return Path(raw) if raw else None
+
+
 @dataclass
 class OrganizerConfig:
     """Runtime configuration for local photo organizer."""
 
     db_path: Path = field(default_factory=lambda: Path("data/organizer.db"))
     thumb_cache_dir: Path = field(default_factory=lambda: Path("data/thumbs"))
+    export_dir: Path = field(default_factory=_default_export_dir)
+    drive_mirror_dir: Path | None = field(default_factory=_default_drive_mirror_dir)
     exiftool_path: str | None = None
     ffmpeg_path: str | None = None
     time_gap_hours: float = 4.0

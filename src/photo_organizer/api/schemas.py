@@ -183,3 +183,8 @@ class TreeSnapshotCreateRequest(BaseModel):
 class AIEnrichCatalogRequest(BaseModel):
     job_id: str | None = None
     preserve_manual: bool = True
+
+
+class CurateApplyRequest(BaseModel):
+    discard_ids: list[str] = Field(default_factory=list)
+    job_id: str | None = None

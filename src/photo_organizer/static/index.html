@@ -199,6 +199,7 @@
             <button id="btn-clear-folder-filter" type="button" class="btn secondary small hidden">× Ver todos</button>
           </div>
           <div class="curate-actions">
+            <button id="btn-open-swipe" type="button" class="btn secondary small">🧹 Modo Depuración (Swipe)</button>
             <details id="ai-menu" class="dropdown-menu">
               <summary class="btn secondary small">✨ Mejorar con IA</summary>
               <div class="dropdown-menu-body">
@@ -452,6 +453,39 @@
         <div class="modal-actions">
           <button id="btn-triage-close" type="button" class="btn secondary">Cerrar</button>
         </div>
+      </div>
+    </dialog>
+
+    <dialog id="swipe-modal" class="modal swipe-modal">
+      <div class="swipe-shell">
+        <header class="swipe-header">
+          <div class="swipe-title-row">
+            <h3>Modo Depuración (Swipe)</h3>
+            <span id="swipe-counter" class="badge">0 / 0 · Conservadas: 0 · Descartadas: 0</span>
+          </div>
+          <div class="swipe-header-controls">
+            <select id="swipe-scope-select" aria-label="Alcance de depuración"></select>
+            <button id="btn-swipe-apply" type="button" class="btn primary small" disabled>Aplicar limpieza (0)</button>
+            <button id="btn-swipe-close" type="button" class="btn secondary small">Salir (Esc)</button>
+          </div>
+        </header>
+        <div class="swipe-stage">
+          <div id="swipe-card" class="swipe-card">
+            <span id="swipe-badge-discard" class="swipe-pill swipe-pill-discard">SE VA</span>
+            <span id="swipe-badge-keep" class="swipe-pill swipe-pill-keep">SE QUEDA</span>
+            <img id="swipe-img" class="swipe-media" alt="Vista previa Swipe" />
+            <video id="swipe-video" class="swipe-media hidden" autoplay loop muted playsinline></video>
+            <div id="swipe-empty" class="swipe-empty hidden muted">No hay más elementos en este alcance.</div>
+          </div>
+        </div>
+        <footer class="swipe-footer">
+          <div id="swipe-meta" class="muted swipe-meta"></div>
+          <div class="swipe-btn-row">
+            <button id="btn-swipe-discard" type="button" class="btn secondary">← Se va (A)</button>
+            <button id="btn-swipe-undo" type="button" class="btn secondary">↺ Deshacer (Z)</button>
+            <button id="btn-swipe-keep" type="button" class="btn primary">Se queda (D) →</button>
+          </div>
+        </footer>
       </div>
     </dialog>
 

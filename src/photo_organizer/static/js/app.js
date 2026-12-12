@@ -11,6 +11,7 @@ import { applyTheme, bindSettingsAndAiEvents, renderHealthSummary } from "./sett
 import { el, escapeHtml, pushActivity, showToast, state } from "./state.js";
 import { bindTreeEvents, initWorkspaceResizer, refreshSnapshotsSelect, renderFolderTree } from "./tree_view.js";
 import { bindExportSummaryEvents, bindTriageEvents } from "./triage_view.js";
+import { bindSwipeEvents } from "./swipe_view.js";
 
 const STATUS_LABELS = {
   "idle": "En espera",
@@ -245,6 +246,7 @@ async function init() {
   bindTreeEvents(refreshTree, refreshTree);
   bindGalleryEvents(refreshTree);
   bindTriageEvents(refreshTree);
+  bindSwipeEvents(refreshTree);
   bindSettingsAndAiEvents(refreshTree);
 
   try {

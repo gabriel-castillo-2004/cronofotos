@@ -12,3 +12,4 @@ data/organizer.db
 data/organizer.db-*
 data/organizer.db.bak
 data/thumbs/
+.env

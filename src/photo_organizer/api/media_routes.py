@@ -7,14 +7,17 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 
 from photo_organizer.api.multipart import parse_multipart_form as _parse_multipart_form
 from photo_organizer.api.schemas import (
     BatchClassifyRequest,
+    CurateApplyRequest,
     FaceClusterUpdateRequest,
     FaceDiscoverRequest,
 )
 from photo_organizer.services.app_core import _LocalAppCore
+from photo_organizer.services.curate_service import apply_swipe_curation, resolve_media_file_path
 from photo_organizer.services.smart_albums_service import ApiError
 
 
@@ -104,6 +107,23 @@ def register_media_routes(app: FastAPI, core: _LocalAppCore) -> None:
             payload.job_id,
             [it.model_dump() for it in payload.items],
         )
+
+    @app.post("/api/curate/apply")
+    async def curate_apply_route(payload: CurateApplyRequest) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            apply_swipe_curation,
+            core.cfg.db_path,
+            core.cfg,
+            payload.discard_ids,
+            payload.job_id,
+        )
+
+    @app.get("/api/media/{item_id}/file")
+    async def get_media_file(item_id: str) -> FileResponse:
+        path = await asyncio.to_thread(resolve_media_file_path, core.cfg.db_path, core.cfg, item_id)
+        if path is None or not path.is_file():
+            raise HTTPException(status_code=404, detail="Archivo multimedia no encontrado")
+        return FileResponse(path)
 
     _register_people_routes(app, core)
     _register_face_routes(app, core)

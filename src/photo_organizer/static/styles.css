@@ -314,3 +314,34 @@ progress#progress-bar { width: 100%; height: 6px; border-radius: 999px; overflow
 .triage-controls-row, .triage-actions-row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 .triage-ym-label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; }
 .triage-ym-label input { width: 100px; }
+
+/* Fullscreen Swipe curation */
+.swipe-modal {
+  max-width: 100vw; width: 100vw; height: 100dvh; max-height: 100dvh;
+  margin: 0; border: none; border-radius: 0; padding: 0.75rem 1rem;
+}
+.swipe-shell { display: grid; grid-template-rows: auto 1fr auto; gap: 0.65rem; height: 100%; }
+.swipe-header, .swipe-title-row, .swipe-header-controls {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;
+}
+.swipe-stage {
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden; position: relative; min-height: 0;
+}
+.swipe-card {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  max-width: 100%; max-height: 100%; width: min(760px, 94vw); height: 100%;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 14px;
+  touch-action: none; user-select: none; transition: transform 0.18s ease;
+}
+.swipe-card.is-dragging { transition: none; cursor: grabbing; }
+.swipe-media { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; pointer-events: none; }
+.swipe-pill {
+  position: absolute; top: 1rem; padding: 0.35rem 0.75rem; border-radius: 999px;
+  font-weight: 700; font-size: 0.9rem; opacity: 0; transition: opacity 0.12s ease; pointer-events: none;
+}
+.swipe-pill.visible { opacity: 1; }
+.swipe-pill-discard { left: 1rem; background: #dc2626; color: #fff; }
+.swipe-pill-keep { right: 1rem; background: #16a34a; color: #fff; }
+.swipe-footer { display: grid; gap: 0.5rem; justify-items: center; text-align: center; }
+.swipe-btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; justify-content: center; }
