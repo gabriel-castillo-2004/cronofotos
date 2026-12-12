@@ -16,7 +16,9 @@ from photo_organizer.api.schemas import (
     ItemMoveRequest,
     SmartAlbumCreateRequest,
     SmartAlbumUpdateRequest,
+    TreeCleanNamesRequest,
     TreeReclusterRequest,
+    TreeSnapshotCreateRequest,
 )
 from photo_organizer.services.app_core import _LocalAppCore
 from photo_organizer.services.smart_albums_service import ApiError
@@ -91,6 +93,24 @@ def _register_tree_mutation_routes(app: FastAPI, core: _LocalAppCore) -> None:
         return await asyncio.to_thread(core.move_item, payload.job_id, payload.item_id, payload.to_folder)
 
 
+def _register_snapshot_routes(app: FastAPI, core: _LocalAppCore) -> None:
+    @app.post("/api/tree/clean-generic-names")
+    async def clean_generic_names(payload: TreeCleanNamesRequest) -> dict[str, Any]:
+        return await _run_json(core.clean_generic_names, payload.job_id)
+
+    @app.get("/api/tree/snapshots")
+    async def list_snapshots(job_id: str | None = None) -> dict[str, Any]:
+        return await asyncio.to_thread(core.list_snapshots, job_id)
+
+    @app.post("/api/tree/snapshots")
+    async def create_snapshot(payload: TreeSnapshotCreateRequest) -> dict[str, Any]:
+        return await _run_json(core.create_snapshot, payload.job_id, payload.name)
+
+    @app.post("/api/tree/snapshots/{snapshot_id}/restore")
+    async def restore_snapshot(snapshot_id: str) -> dict[str, Any]:
+        return await _run_json(core.restore_snapshot, snapshot_id)
+
+
 def register_tree_routes(app: FastAPI, core: _LocalAppCore) -> None:
     """Register /api/tree/* and /api/smart-albums/* routes."""
 
@@ -112,3 +132,4 @@ def register_tree_routes(app: FastAPI, core: _LocalAppCore) -> None:
 
     _register_smart_album_routes(app, core)
     _register_tree_mutation_routes(app, core)
+    _register_snapshot_routes(app, core)

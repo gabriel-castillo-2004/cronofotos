@@ -17,6 +17,7 @@ from photo_organizer.adapters.ai_people_context import (
 from photo_organizer.adapters.geocoder import offline_reverse_geocode
 from photo_organizer.config import AGY_ALLOWED_NAMES, VIDEO_EXTENSIONS, resolve_cli_binary
 from photo_organizer.db import open_connection, recompute_filenames
+from photo_organizer.domain.taxonomy import is_generic_export_name
 from photo_organizer.services.ai_apply_service import safe_dt as _safe_dt
 from photo_organizer.services.ai_debate_service import commit_debate_batch, debate_folder_batch_with_agy
 from photo_organizer.services.ai_tree_optimizer import suggest_tree_optimizations
@@ -85,7 +86,8 @@ def regenerate_ai_names(
                 loc = offline_reverse_geocode(row["avg_lat"], row["avg_lon"])
                 gps_txt = f" | GPS: {loc}" if loc and not loc.startswith("GPS ") else ""
                 parent_dir = Path(str(row["first_source_path"])).parent.name
-                summary = f"{ym_prefix} | {row['cnt']} fotos | carpeta: {parent_dir}{gps_txt}"
+                carpeta_txt = "" if is_generic_export_name(parent_dir) else f" | carpeta: {parent_dir}"
+                summary = f"{ym_prefix} | {row['cnt']} fotos{carpeta_txt}{gps_txt}"
                 f_items = conn.execute(
                     "SELECT id, source_path, ext, sha256 FROM media_items WHERE job_id = ? AND target_folder = ? "
                     "ORDER BY COALESCE(captured_at, '') ASC, COALESCE(sha256, '') ASC, source_path ASC",

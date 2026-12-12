@@ -9,7 +9,7 @@ import {
 } from "./gallery_view.js";
 import { applyTheme, bindSettingsAndAiEvents, renderHealthSummary } from "./settings_ai.js";
 import { el, escapeHtml, pushActivity, showToast, state } from "./state.js";
-import { bindTreeEvents, initWorkspaceResizer, renderFolderTree } from "./tree_view.js";
+import { bindTreeEvents, initWorkspaceResizer, refreshSnapshotsSelect, renderFolderTree } from "./tree_view.js";
 import { bindExportSummaryEvents, bindTriageEvents } from "./triage_view.js";
 
 const STATUS_LABELS = {
@@ -161,6 +161,7 @@ export async function refreshTree() {
 
     const albumsRes = await api.fetchSmartAlbums(state.jobId);
     renderSmartAlbumsList(albumsRes.albums || [], refreshTree);
+    refreshSnapshotsSelect();
   } catch (err) {
     showToast(err.message, "error");
   }

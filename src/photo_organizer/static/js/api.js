@@ -102,3 +102,10 @@ export const deleteCustomPlace = (id) =>
 export const batchClassifyMedia = (jobId, items) => postJson("/api/media/batch-classify", { job_id: jobId, items });
 export const fetchExportSummary = (jobId) =>
   requestJson(jobId ? `/api/export/summary?job_id=${encodeURIComponent(jobId)}` : "/api/export/summary");
+
+export const cleanGenericNames = (jobId) => postJson("/api/tree/clean-generic-names", { job_id: jobId });
+export const fetchTreeSnapshots = (jobId) =>
+  requestJson(jobId ? `/api/tree/snapshots?job_id=${encodeURIComponent(jobId)}` : "/api/tree/snapshots");
+export const createTreeSnapshot = (jobId, name) => postJson("/api/tree/snapshots", { job_id: jobId, name });
+export const restoreTreeSnapshot = (snapshotId) =>
+  postJson(`/api/tree/snapshots/${encodeURIComponent(snapshotId)}/restore`, {});

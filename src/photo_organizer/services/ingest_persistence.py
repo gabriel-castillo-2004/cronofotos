@@ -13,6 +13,7 @@ from photo_organizer.ai_classifier import classify_with_agy
 from photo_organizer.clustering import ClusterItem, cluster_and_stage_items, offline_reverse_geocode
 from photo_organizer.config import IGNORED_SIDECAR_EXTENSIONS
 from photo_organizer.db import SingleWriterQueue, open_connection, recompute_filenames
+from photo_organizer.domain.taxonomy import is_generic_export_name
 from photo_organizer.services.library_index import DEFAULT_BATCH_SIZE
 
 
@@ -229,11 +230,14 @@ def _rename_clusters_with_ai(
         loc = offline_reverse_geocode(first_item.latitude, first_item.longitude)
         gps_txt = f" | GPS: {loc}" if loc and not loc.startswith("GPS ") else ""
         parent_name = Path(first_item.source_path).parent.name
-        summary = f"{ym_prefix} | {len(group_items)} fotos | carpeta: {parent_name}{gps_txt}"
+        carpeta_txt = "" if is_generic_export_name(parent_name) else f" | carpeta: {parent_name}"
+        summary = f"{ym_prefix} | {len(group_items)} fotos{carpeta_txt}{gps_txt}"
         ai_name = classify_with_agy(summary, cli_command=antigravity_cli, model=ai_model)
         safe_ai = "".join("_" if c in '<>:"/\\|?*' else c for c in ai_name).strip()
-        if safe_ai:
+        if safe_ai and not is_generic_export_name(safe_ai):
             folder_renames[old_folder] = f"01_Recuerdos/{year_part}/{ym_prefix} - {safe_ai}"
+        elif loc and not loc.startswith("GPS ") and not is_generic_export_name(loc):
+            folder_renames[old_folder] = f"01_Recuerdos/{year_part}/{ym_prefix} - {loc}"
     return folder_renames
 
 

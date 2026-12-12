@@ -23,6 +23,45 @@ DOCUMENT_RE = re.compile(r"(scan|receipt|factura|ticket|documento|doc[-_]\d+)", 
 _TINY_IMAGE_BYTES = 15 * 1024
 _LIVE_PHOTO_MAX_VIDEO_SEC = 3.0
 
+GENERIC_EXPORT_FOLDER_NAMES: frozenset[str] = frozenset(
+    {
+        "google fotos",
+        "google photos",
+        "takeout",
+        "camera",
+        "dcim",
+        "camera roll",
+        "imagenes",
+        "imágenes",
+        "pictures",
+        "photos",
+        "fotos",
+    }
+)
+
+
+def is_generic_export_name(name: str | None) -> bool:
+    """Return True if name is a generic export/camera folder such as 'Google Fotos' or 'Takeout'."""
+    cleaned = " ".join((name or "").strip().lower().split())
+    return cleaned in GENERIC_EXPORT_FOLDER_NAMES
+
+
+def clean_generic_folder_name(target_folder: str, location_label: str | None = None) -> str:
+    """Strip generic Takeout/camera suffixes from '01_Recuerdos/YYYY/YYYY-MM - <Suffix>'."""
+    parts = str(target_folder or "").split("/")
+    if len(parts) < 3 or parts[0] != "01_Recuerdos":
+        return target_folder
+    leaf = parts[2]
+    if " - " not in leaf:
+        return target_folder
+    prefix, suffix = leaf.split(" - ", 1)
+    if not is_generic_export_name(suffix):
+        return target_folder
+    loc = (location_label or "").strip()
+    if loc and not loc.startswith("GPS ") and not is_generic_export_name(loc):
+        return f"{parts[0]}/{parts[1]}/{prefix} - {loc}"
+    return f"{parts[0]}/{parts[1]}/{prefix}"
+
 
 def is_screenshot_or_document(filename: str) -> str | None:
     """Detect screenshots, WhatsApp/social forwards, or documents by filename."""

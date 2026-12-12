@@ -168,3 +168,12 @@ class BatchClassifyItem(BaseModel):
 class BatchClassifyRequest(BaseModel):
     job_id: str
     items: list[BatchClassifyItem]
+
+
+class TreeCleanNamesRequest(BaseModel):
+    job_id: str
+
+
+class TreeSnapshotCreateRequest(BaseModel):
+    job_id: str
+    name: str

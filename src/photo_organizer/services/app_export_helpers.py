@@ -11,11 +11,66 @@ from typing import Any
 
 from photo_organizer.adapters.media_probe import MediaMetadataService
 from photo_organizer.config import normalize_win_path
-from photo_organizer.db import open_connection
+from photo_organizer.db import open_connection, recompute_filenames
 from photo_organizer.services.export_plan import import_portable_plan
 from photo_organizer.services.export_refine import refine_exported_tree
 from photo_organizer.services.export_service import run_two_phase_export
 from photo_organizer.services.smart_albums_service import ApiError
+from photo_organizer.tree_ops import (
+    merge_tree_folders,
+    recluster_tree_from_db,
+    rename_tree_folder,
+    split_tree_folder,
+)
+
+
+def move_tree_item(db_path: Path, job_id: str, item_id: str, to_folder: str) -> dict[str, Any]:
+    """Move a single item to to_folder and recompute deterministic filenames."""
+    with open_connection(db_path) as conn:
+        conn.execute(
+            "UPDATE media_items SET target_folder = ? WHERE job_id = ? AND id = ?",
+            (to_folder, job_id, item_id),
+        )
+        count = recompute_filenames(conn, job_id, to_folder)
+    return {"item_id": item_id, "to_folder": to_folder, "updated": count}
+
+
+def run_rename_folder(db_path: Path, job_id: str, old_folder: str, new_folder: str) -> dict[str, Any]:
+    with open_connection(db_path) as conn:
+        return rename_tree_folder(conn, job_id, old_folder, new_folder)
+
+
+def run_merge_folders(db_path: Path, job_id: str, from_folder: str | list[str], to_folder: str) -> dict[str, Any]:
+    sources = [from_folder] if isinstance(from_folder, str) else list(from_folder)
+    with open_connection(db_path) as conn:
+        return merge_tree_folders(conn, job_id, sources, to_folder)
+
+
+def run_split_folder(
+    db_path: Path, job_id: str, folder: str, *, mode: str = "day", gps_distance_km: float = 10.0
+) -> dict[str, Any]:
+    with open_connection(db_path) as conn:
+        return split_tree_folder(conn, job_id, folder, mode=mode, gps_distance_km=gps_distance_km)
+
+
+def run_recluster_tree(
+    db_path: Path,
+    job_id: str,
+    *,
+    time_gap_hours: float = 24.0,
+    gps_distance_km: float = 25.0,
+    separate_captures: bool = True,
+    preserve_manual: bool = True,
+) -> dict[str, Any]:
+    with open_connection(db_path) as conn:
+        return recluster_tree_from_db(
+            conn,
+            job_id,
+            time_gap_hours=time_gap_hours,
+            gps_distance_km=gps_distance_km,
+            separate_captures=separate_captures,
+            preserve_manual=preserve_manual,
+        )
 
 
 def open_os_folder(target_path: Path) -> None:

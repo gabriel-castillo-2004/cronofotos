@@ -148,8 +148,23 @@
                 <span>Preservar manuales</span>
               </label>
               <button id="btn-recluster-tree" type="button" class="btn primary small">Re-generar árbol</button>
+              <button id="btn-clean-generic-names" type="button" class="btn secondary small">
+                Limpiar nombres Takeout
+              </button>
             </div>
           </details>
+        </div>
+
+        <div id="snapshot-bar" class="snapshot-bar" aria-label="Versiones del árbol">
+          <select id="snapshot-select" aria-label="Versiones guardadas">
+            <option value="">Versiones del árbol...</option>
+          </select>
+          <button id="btn-save-snapshot" type="button" class="btn secondary small" title="Guardar versión actual">
+            Guardar
+          </button>
+          <button id="btn-restore-snapshot" type="button" class="btn secondary small" title="Restaurar versión">
+            Restaurar
+          </button>
         </div>
 
         <input

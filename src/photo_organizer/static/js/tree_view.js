@@ -149,8 +149,58 @@ export function initWorkspaceResizer() {
   });
 }
 
+export async function refreshSnapshotsSelect() {
+  const sel = el("snapshot-select");
+  if (!sel || !state.jobId) return;
+  try {
+    const res = await api.fetchTreeSnapshots(state.jobId);
+    const list = res.snapshots || [];
+    sel.innerHTML =
+      '<option value="">Versiones del árbol...</option>' +
+      list.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("");
+  } catch {
+    // ignore
+  }
+}
+
 export function bindTreeEvents(onSelectFolder, onTreeMutated) {
   el("folder-filter-input")?.addEventListener("input", () => renderFolderTree(onSelectFolder, onTreeMutated));
+  el("btn-clean-generic-names")?.addEventListener("click", async () => {
+    if (!state.jobId) return showToast("Primero organiza o selecciona un trabajo.", "error");
+    try {
+      const res = await api.cleanGenericNames(state.jobId);
+      showToast(`Limpieza lista (${res.updated || 0} elementos actualizados).`, "ok");
+      pushActivity(`Nombres Takeout limpiados (${res.folders_cleaned || 0} carpetas)`);
+      const pop = el("recluster-popover");
+      if (pop) pop.open = false;
+      await onTreeMutated();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
+  el("btn-save-snapshot")?.addEventListener("click", async () => {
+    if (!state.jobId) return showToast("Primero organiza una carpeta.", "error");
+    const name = window.prompt("Nombre de la versión del árbol (ej. Base 24h):");
+    if (!name || !name.trim()) return;
+    try {
+      await api.createTreeSnapshot(state.jobId, name.trim());
+      await refreshSnapshotsSelect();
+      showToast(`Versión "${name.trim()}" guardada.`, "ok");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
+  el("btn-restore-snapshot")?.addEventListener("click", async () => {
+    const sid = el("snapshot-select")?.value;
+    if (!sid) return showToast("Selecciona una versión para restaurar.", "error");
+    try {
+      const res = await api.restoreTreeSnapshot(sid);
+      showToast(`Versión "${res.name}" restaurada.`, "ok");
+      await onTreeMutated();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
 
   el("btn-recluster-tree")?.addEventListener("click", async () => {
     if (!state.jobId) return showToast("Primero organiza o selecciona un trabajo.", "error");

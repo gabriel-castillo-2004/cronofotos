@@ -13,7 +13,7 @@ from photo_organizer.adapters.thumb_cache import ThumbnailCache
 from photo_organizer.config import (
     OrganizerConfig,
 )
-from photo_organizer.db import init_db, open_connection, recompute_filenames
+from photo_organizer.db import init_db
 from photo_organizer.services.ai_apply_service import apply_ai_tree_suggestions
 from photo_organizer.services.ai_orchestration_service import (
     get_ai_tree_suggestions,
@@ -23,10 +23,15 @@ from photo_organizer.services.ai_orchestration_service import (
 from photo_organizer.services.app_export_helpers import (
     execute_export_tree,
     import_tree_plan_file,
+    move_tree_item,
     open_destination_dir,
     open_system_folder_restricted,
     refine_tree_dirs,
     resolve_job_and_dest,
+    run_merge_folders,
+    run_recluster_tree,
+    run_rename_folder,
+    run_split_folder,
 )
 from photo_organizer.services.app_settings_helpers import (
     apply_settings_update,
@@ -57,11 +62,11 @@ from photo_organizer.services.smart_albums_service import (
     query_tree,
     update_smart_album,
 )
-from photo_organizer.tree_ops import (
-    merge_tree_folders,
-    recluster_tree_from_db,
-    rename_tree_folder,
-    split_tree_folder,
+from photo_organizer.services.tree_snapshots_service import (
+    clean_generic_tree_names,
+    create_tree_snapshot,
+    list_tree_snapshots,
+    restore_tree_snapshot,
 )
 
 _ApiError = ApiError
@@ -166,19 +171,15 @@ class _LocalAppCore:
         return delete_smart_album(self.cfg.db_path, album_id)
 
     def rename_folder(self, job_id: str, old_folder: str, new_folder: str) -> dict[str, Any]:
-        with open_connection(self.cfg.db_path) as conn:
-            return rename_tree_folder(conn, job_id, old_folder, new_folder)
+        return run_rename_folder(self.cfg.db_path, job_id, old_folder, new_folder)
 
     def merge_folders(self, job_id: str, from_folder: str | list[str], to_folder: str) -> dict[str, Any]:
-        sources = [from_folder] if isinstance(from_folder, str) else list(from_folder)
-        with open_connection(self.cfg.db_path) as conn:
-            return merge_tree_folders(conn, job_id, sources, to_folder)
+        return run_merge_folders(self.cfg.db_path, job_id, from_folder, to_folder)
 
     def split_folder(
         self, job_id: str, folder: str, *, mode: str = "day", gps_distance_km: float = 10.0
     ) -> dict[str, Any]:
-        with open_connection(self.cfg.db_path) as conn:
-            return split_tree_folder(conn, job_id, folder, mode=mode, gps_distance_km=gps_distance_km)
+        return run_split_folder(self.cfg.db_path, job_id, folder, mode=mode, gps_distance_km=gps_distance_km)
 
     def recluster_tree(
         self,
@@ -189,26 +190,20 @@ class _LocalAppCore:
         separate_captures: bool = True,
         preserve_manual: bool = True,
     ) -> dict[str, Any]:
-        with open_connection(self.cfg.db_path) as conn:
-            return recluster_tree_from_db(
-                conn,
-                job_id,
-                time_gap_hours=time_gap_hours,
-                gps_distance_km=gps_distance_km,
-                separate_captures=separate_captures,
-                preserve_manual=preserve_manual,
-            )
+        return run_recluster_tree(
+            self.cfg.db_path,
+            job_id,
+            time_gap_hours=time_gap_hours,
+            gps_distance_km=gps_distance_km,
+            separate_captures=separate_captures,
+            preserve_manual=preserve_manual,
+        )
 
     def create_folder(self, job_id: str, folder: str) -> dict[str, Any]:
         return create_custom_folder(self.cfg.db_path, job_id, folder)
 
     def move_item(self, job_id: str, item_id: str, to_folder: str) -> dict[str, Any]:
-        with open_connection(self.cfg.db_path) as conn:
-            conn.execute(
-                "UPDATE media_items SET target_folder = ? WHERE job_id = ? AND id = ?", (to_folder, job_id, item_id)
-            )
-            count = recompute_filenames(conn, job_id, to_folder)
-        return {"item_id": item_id, "to_folder": to_folder, "updated": count}
+        return move_tree_item(self.cfg.db_path, job_id, item_id, to_folder)
 
     def get_thumbnail(self, item_id: str) -> bytes:
         return fetch_item_thumbnail(self, item_id)
@@ -340,6 +335,18 @@ class _LocalAppCore:
 
     def export_summary(self, job_id: str | None = None) -> dict[str, Any]:
         return get_export_summary(self.cfg.db_path, self._active_jid(job_id))
+
+    def clean_generic_names(self, job_id: str) -> dict[str, Any]:
+        return clean_generic_tree_names(self.cfg.db_path, job_id)
+
+    def list_snapshots(self, job_id: str | None = None) -> dict[str, Any]:
+        return list_tree_snapshots(self.cfg.db_path, self._active_jid(job_id))
+
+    def create_snapshot(self, job_id: str, name: str) -> dict[str, Any]:
+        return create_tree_snapshot(self.cfg.db_path, job_id, name)
+
+    def restore_snapshot(self, snapshot_id: str) -> dict[str, Any]:
+        return restore_tree_snapshot(self.cfg.db_path, snapshot_id)
 
     def import_tree_plan(
         self,

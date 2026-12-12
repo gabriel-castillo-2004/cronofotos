@@ -55,6 +55,7 @@ def _handle_get_api(core: _LocalAppCore, path: str, qs: dict[str, list[str]]) ->
         "/api/export/summary": lambda: core.export_summary(qs.get("job_id", [None])[0]),
         "/api/scan/status": lambda: core.scan_status(),
         "/api/smart-albums": lambda: core.list_smart_albums(qs.get("job_id", [None])[0]),
+        "/api/tree/snapshots": lambda: core.list_snapshots(qs.get("job_id", [None])[0]),
         "/api/tree/plan/export": lambda: core.export_tree_plan(qs.get("job_id", [None])[0]),
         "/api/people": lambda: core.list_people(),
         "/api/faces/discover/status": lambda: core.get_face_discovery_status(),
@@ -110,6 +111,8 @@ def _handle_post_tree_or_ai(core: _LocalAppCore, path: str, body: dict[str, Any]
         ),
         "/api/tree/folders/create": lambda: core.create_folder(body["job_id"], body["folder"]),
         "/api/tree/items/move": lambda: core.move_item(body["job_id"], body["item_id"], body["to_folder"]),
+        "/api/tree/clean-generic-names": lambda: core.clean_generic_names(body["job_id"]),
+        "/api/tree/snapshots": lambda: core.create_snapshot(body["job_id"], body["name"]),
         "/api/tree/ai-suggestions": lambda: core.get_ai_tree_suggestions(body.get("job_id")),
         "/api/tree/apply-suggestions": lambda: core.apply_ai_tree_suggestions(
             body["job_id"], body.get("suggestions", [])
@@ -133,6 +136,9 @@ def _handle_post_api(core: _LocalAppCore, path: str, body: dict[str, Any]) -> An
     if path.startswith("/api/faces/clusters/"):
         cluster_id = path.split("/api/faces/clusters/", 1)[1].strip("/")
         return core.update_face_cluster_entry(cluster_id, label=body.get("label"), ignored=body.get("ignored"))
+    if path.startswith("/api/tree/snapshots/") and path.endswith("/restore"):
+        snap_id = path.split("/api/tree/snapshots/", 1)[1].rsplit("/restore", 1)[0].strip("/")
+        return core.restore_snapshot(snap_id)
     routes = {
         "/api/settings": lambda: core.update_settings(body),
         "/api/settings/places": lambda: core.add_place(

@@ -113,6 +113,16 @@ CREATE TABLE IF NOT EXISTS custom_places (
     radius_km REAL NOT NULL DEFAULT 1.0,
     created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS tree_snapshots (
+    id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    summary_json TEXT NOT NULL DEFAULT '{}',
+    mapping_json TEXT NOT NULL DEFAULT '[]',
+    FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
+);
 """
 
 
