@@ -301,8 +301,8 @@ def test_mod11_04_smart_date_priority_and_folder_routing(
     ]
     staged = cluster_and_stage_items(items)
 
-    assert staged["ss1"]["target_folder"].startswith("02_Capturas_y_WhatsApp/2024-06")
-    assert staged["wa1"]["target_folder"].startswith("02_Capturas_y_WhatsApp/2024-05")
+    assert staged["ss1"]["target_folder"] == "02_Capturas_y_Documentos/2024"
+    assert staged["wa1"]["target_folder"] == "03_Redes_y_Descargas/2024"
     assert staged["pxl1"]["target_folder"].startswith("01_Recuerdos/2024/")
 
 

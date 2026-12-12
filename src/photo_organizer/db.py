@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS media_items (
     metadata_json TEXT,
     target_folder TEXT NOT NULL DEFAULT '_Revision_Manual',
     target_filename TEXT NOT NULL,
+    is_manual_folder INTEGER NOT NULL DEFAULT 0,
     export_state TEXT NOT NULL DEFAULT 'PENDING_EXPORT'
         CHECK (export_state IN ('PENDING_EXPORT', 'COPIED', 'METADATA_EMBEDDED', 'VERIFIED', 'FAILED')),
     route_reason TEXT,
@@ -123,6 +124,11 @@ def init_db(db_path: Path) -> None:
     conn = open_connection(db_path)
     try:
         conn.executescript(SCHEMA_SQL)
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(media_items)").fetchall()}
+        if "is_manual_folder" not in cols:
+            conn.execute(
+                "ALTER TABLE media_items ADD COLUMN is_manual_folder INTEGER NOT NULL DEFAULT 0"
+            )
         conn.commit()
     finally:
         conn.close()

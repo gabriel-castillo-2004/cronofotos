@@ -232,8 +232,8 @@ def test_mod12_04_clean_event_naming_no_template_strings_and_daily_granularity(
         ),
     ]
     staged = cluster_and_stage_items(items)
-    assert staged["d1"]["target_folder"] == "01_Recuerdos/2024/2024-08-03 - Salida Nocturna"
-    assert staged["d2"]["target_folder"] == "01_Recuerdos/2024/2024-08-15 - Viaje Familiar"
+    assert staged["d1"]["target_folder"] == "01_Recuerdos/2024/2024-08 - Salida Nocturna"
+    assert staged["d2"]["target_folder"] == "01_Recuerdos/2024/2024-08 - Viaje Familiar"
 
 
 def test_mod12_05_regenerate_ai_names_invalidates_cache_and_reports_engine(

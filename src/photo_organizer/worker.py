@@ -687,7 +687,7 @@ class PipelineOrchestrator:
                 tf_str = str(info["target_folder"])
                 if tf_str.startswith("_Revision_Manual"):
                     manual_count += 1
-                elif tf_str.startswith("02_Capturas_y_WhatsApp"):
+                elif tf_str.startswith(("02_Capturas_y_Documentos", "03_Redes_y_Descargas")):
                     screenshots_count += 1
                 if not ci.is_duplicate:
                     new_count += 1

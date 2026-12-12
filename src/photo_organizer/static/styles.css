@@ -1405,3 +1405,26 @@ progress {
   color: var(--accent-contrast);
   border-color: var(--accent);
 }
+
+.recluster-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border, #2b3444);
+  font-size: 0.78rem;
+}
+.recluster-field { display: inline-flex; align-items: center; gap: 0.35rem; }
+.recluster-field input { width: 54px; padding: 0.2rem 0.35rem; }
+.recluster-check { display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer; }
+.btn-inline-action {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0.1rem 0.25rem;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+.btn-inline-action:hover { opacity: 1; }

@@ -64,6 +64,12 @@ from photo_organizer.thumbnails import (
     load_face_clusters,
     update_face_cluster,
 )
+from photo_organizer.tree_ops import (
+    merge_tree_folders,
+    recluster_tree_from_db,
+    rename_tree_folder,
+    split_tree_folder,
+)
 from photo_organizer.worker import PipelineOrchestrator
 
 try:
@@ -679,37 +685,61 @@ class _LocalAppCore:
         conn = open_connection(self.cfg.db_path)
         try:
             with conn:
-                conn.execute(
-                    "UPDATE media_items SET target_folder = ? WHERE job_id = ? AND target_folder = ?",
-                    (new_folder, job_id, old_folder),
-                )
-                conn.execute(
-                    "UPDATE OR IGNORE custom_folders SET folder = ? WHERE job_id = ? AND folder = ?",
-                    (new_folder, job_id, old_folder),
-                )
-                conn.execute(
-                    "DELETE FROM custom_folders WHERE job_id = ? AND folder = ?",
-                    (job_id, old_folder),
-                )
-                count = recompute_filenames(conn, job_id, new_folder)
-            return {"folder": new_folder, "updated": count}
+                return rename_tree_folder(conn, job_id, old_folder, new_folder)
         finally:
             conn.close()
 
-    def merge_folders(self, job_id: str, from_folder: str, to_folder: str) -> dict[str, Any]:
+    def merge_folders(
+        self,
+        job_id: str,
+        from_folder: str | list[str],
+        to_folder: str,
+    ) -> dict[str, Any]:
+        sources = [from_folder] if isinstance(from_folder, str) else list(from_folder)
         conn = open_connection(self.cfg.db_path)
         try:
             with conn:
-                conn.execute(
-                    "UPDATE media_items SET target_folder = ? WHERE job_id = ? AND target_folder = ?",
-                    (to_folder, job_id, from_folder),
+                return merge_tree_folders(conn, job_id, sources, to_folder)
+        finally:
+            conn.close()
+
+    def split_folder(
+        self,
+        job_id: str,
+        folder: str,
+        *,
+        mode: str = "day",
+        gps_distance_km: float = 10.0,
+    ) -> dict[str, Any]:
+        conn = open_connection(self.cfg.db_path)
+        try:
+            with conn:
+                return split_tree_folder(
+                    conn, job_id, folder, mode=mode, gps_distance_km=gps_distance_km
                 )
-                conn.execute(
-                    "DELETE FROM custom_folders WHERE job_id = ? AND folder = ?",
-                    (job_id, from_folder),
+        finally:
+            conn.close()
+
+    def recluster_tree(
+        self,
+        job_id: str,
+        *,
+        time_gap_hours: float = 24.0,
+        gps_distance_km: float = 25.0,
+        separate_captures: bool = True,
+        preserve_manual: bool = True,
+    ) -> dict[str, Any]:
+        conn = open_connection(self.cfg.db_path)
+        try:
+            with conn:
+                return recluster_tree_from_db(
+                    conn,
+                    job_id,
+                    time_gap_hours=time_gap_hours,
+                    gps_distance_km=gps_distance_km,
+                    separate_captures=separate_captures,
+                    preserve_manual=preserve_manual,
                 )
-                count = recompute_filenames(conn, job_id, to_folder)
-            return {"merged": from_folder, "into": to_folder, "updated": count}
         finally:
             conn.close()
 
@@ -1773,8 +1803,22 @@ if FASTAPI_AVAILABLE:
 
     class FolderMergeRequest(BaseModel):
         job_id: str
-        from_folder: str
+        from_folder: str | None = None
+        from_folders: list[str] | None = None
         to_folder: str
+
+    class FolderSplitRequest(BaseModel):
+        job_id: str
+        folder: str
+        mode: str = "day"
+        gps_distance_km: float = 10.0
+
+    class TreeReclusterRequest(BaseModel):
+        job_id: str
+        time_gap_hours: float = 24.0
+        gps_distance_km: float = 25.0
+        separate_captures: bool = True
+        preserve_manual: bool = True
 
     class FolderCreateRequest(BaseModel):
         job_id: str
@@ -2074,6 +2118,7 @@ def create_app(config: OrganizerConfig | None = None) -> Any:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     @app.post("/api/tree/folders/rename")
+    @app.post("/api/tree/rename")
     async def rename_folder(payload: FolderRenameRequest) -> dict[str, Any]:
         return await asyncio.to_thread(
             core.rename_folder,
@@ -2083,12 +2128,35 @@ def create_app(config: OrganizerConfig | None = None) -> Any:
         )
 
     @app.post("/api/tree/folders/merge")
+    @app.post("/api/tree/merge")
     async def merge_folders(payload: FolderMergeRequest) -> dict[str, Any]:
+        sources = payload.from_folders or ([payload.from_folder] if payload.from_folder else [])
         return await asyncio.to_thread(
             core.merge_folders,
             payload.job_id,
-            payload.from_folder,
+            sources,
             payload.to_folder,
+        )
+
+    @app.post("/api/tree/split")
+    async def split_folder(payload: FolderSplitRequest) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            core.split_folder,
+            payload.job_id,
+            payload.folder,
+            mode=payload.mode,
+            gps_distance_km=payload.gps_distance_km,
+        )
+
+    @app.post("/api/tree/recluster")
+    async def recluster_tree(payload: TreeReclusterRequest) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            core.recluster_tree,
+            payload.job_id,
+            time_gap_hours=payload.time_gap_hours,
+            gps_distance_km=payload.gps_distance_km,
+            separate_captures=payload.separate_captures,
+            preserve_manual=payload.preserve_manual,
         )
 
     @app.post("/api/tree/folders/create")
@@ -2407,15 +2475,37 @@ def _make_stdlib_handler(core: _LocalAppCore) -> type[http.server.BaseHTTPReques
                     self._send_json(200, core.scan_pause())
                 elif path == "/api/scan/resume":
                     self._send_json(200, core.scan_resume())
-                elif path == "/api/tree/folders/rename":
+                elif path in ("/api/tree/folders/rename", "/api/tree/rename"):
                     self._send_json(
                         200,
                         core.rename_folder(body["job_id"], body["old_folder"], body["new_folder"]),
                     )
-                elif path == "/api/tree/folders/merge":
+                elif path in ("/api/tree/folders/merge", "/api/tree/merge"):
+                    sources = body.get("from_folders") or body.get("from_folder") or []
                     self._send_json(
                         200,
-                        core.merge_folders(body["job_id"], body["from_folder"], body["to_folder"]),
+                        core.merge_folders(body["job_id"], sources, body["to_folder"]),
+                    )
+                elif path == "/api/tree/split":
+                    self._send_json(
+                        200,
+                        core.split_folder(
+                            body["job_id"],
+                            body["folder"],
+                            mode=str(body.get("mode") or "day"),
+                            gps_distance_km=float(body.get("gps_distance_km") or 10.0),
+                        ),
+                    )
+                elif path == "/api/tree/recluster":
+                    self._send_json(
+                        200,
+                        core.recluster_tree(
+                            body["job_id"],
+                            time_gap_hours=float(body.get("time_gap_hours") or 24.0),
+                            gps_distance_km=float(body.get("gps_distance_km") or 25.0),
+                            separate_captures=bool(body.get("separate_captures", True)),
+                            preserve_manual=bool(body.get("preserve_manual", True)),
+                        ),
                     )
                 elif path == "/api/tree/folders/create":
                     self._send_json(200, core.create_folder(body["job_id"], body["folder"]))

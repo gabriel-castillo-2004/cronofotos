@@ -279,7 +279,7 @@ def test_mod17_03_incremental_export_to_clean_folder_and_updates_both_indexes(tm
         assert len(exported_media) == 1
         rel = exported_media[0].relative_to(clean_dest).as_posix()
         # Organized directly by YYYY/YYYY-MM-DD - Evento/... for dragging into Google Drive
-        assert re.match(r"^2024/2024-08-15 - [^/]+/", rel), f"Unexpected incremental path: {rel}"
+        assert re.match(r"^2024/2024-08 - [^/]+/", rel), f"Unexpected incremental path: {rel}"
         assert exported_media[0].read_bytes() == new_bytes
 
         # Both _cronofotos_index.json and <data_dir>/master_index.json must be updated
@@ -370,7 +370,7 @@ def test_mod17_04_custom_previous_master_index_omits_backed_up_files(tmp_path: P
         assert exported_files[0].read_bytes() == fresh_bytes
 
         rel = exported_files[0].relative_to(clean_dest).as_posix()
-        assert re.match(r"^2025/2025-01-10 - [^/]+/", rel), f"Unexpected incremental path: {rel}"
+        assert re.match(r"^2025/2025-01 - [^/]+/", rel), f"Unexpected incremental path: {rel}"
 
         master_index_file = data_dir / "master_index.json"
         assert master_index_file.is_file()

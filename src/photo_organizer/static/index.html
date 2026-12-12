@@ -110,6 +110,7 @@
                       <div class="folder-actions">
                         <button id="btn-rename-folder" type="button" class="btn small">Renombrar</button>
                         <button id="btn-merge-folder" type="button" class="btn small">Fusionar</button>
+                        <button id="btn-split-folder" type="button" class="btn small">Dividir</button>
                         <button id="btn-create-folder" type="button" class="btn small">Nueva carpeta</button>
                       </div>
                     </div>
@@ -199,6 +200,21 @@
             placeholder="Filtrar carpetas..."
             aria-label="Filtrar carpetas"
           />
+        </div>
+        <div id="recluster-bar" class="recluster-bar">
+          <label class="recluster-field">
+            Ventana (h)
+            <input id="recluster-hours" type="number" min="1" max="168" step="1" value="24" />
+          </label>
+          <label class="recluster-check">
+            <input id="recluster-separate" type="checkbox" checked />
+            <span>Separar capturas/redes</span>
+          </label>
+          <label class="recluster-check">
+            <input id="recluster-preserve" type="checkbox" checked />
+            <span>Preservar manuales</span>
+          </label>
+          <button id="btn-recluster-tree" type="button" class="btn primary small">Re-generar árbol</button>
         </div>
         <ul id="folder-list" class="folder-list" role="tree" aria-label="Carpetas"></ul>
       </aside>

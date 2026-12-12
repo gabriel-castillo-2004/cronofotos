@@ -17,8 +17,14 @@ try:  # Optional offline reverse_geocoder
 except ImportError:  # pragma: no cover
     _rg = None
 
-SCREENSHOT_RE = re.compile(r"(screenshot|captura|pantallazo|screen[-_\s]?shot|img[-_]?e\d+)", re.IGNORECASE)
-WHATSAPP_RE = re.compile(r"(whatsapp|img-\d{8}-wa\d+|vid-\d{8}-wa\d+|[-_]wa\d{3,})", re.IGNORECASE)
+SCREENSHOT_RE = re.compile(
+    r"(screenshot|captura|pantallazo|screen[-_\s]?shot|screen[-_\s]?recording|grabaci[oó]n|img[-_]?e\d+)",
+    re.IGNORECASE,
+)
+WHATSAPP_RE = re.compile(
+    r"(whatsapp|img-\d{8}-wa\d+|vid-\d{8}-wa\d+|[-_]wa\d{3,}|fb_img|telegram|instagram|messenger)",
+    re.IGNORECASE,
+)
 DOCUMENT_RE = re.compile(r"(scan|receipt|factura|ticket|documento|doc[-_]\d+)", re.IGNORECASE)
 
 _TINY_IMAGE_BYTES = 15 * 1024
@@ -202,8 +208,9 @@ def cluster_and_stage_items(
     items: list[ClusterItem],
     time_gap_hours: float = 4.0,
     gps_distance_km: float = 25.0,
+    separate_captures: bool = True,
 ) -> dict[str, dict[str, Any]]:
-    """Assign target_folder ('01_Recuerdos/Año/...') and deterministic target_filename."""
+    """Assign target_folder under 4 clean roots and deterministic target_filename."""
     staged: dict[str, dict[str, Any]] = {}
 
     dated_items: list[tuple[datetime, ClusterItem]] = []
@@ -226,31 +233,27 @@ def cluster_and_stage_items(
             continue
 
         dt = _parse_dt(item.captured_at)
-        if _is_tiny_or_sticker(item):
-            ym_folder = dt.strftime("%Y-%m") if dt else "Sin_Fecha"
-            staged[item.id] = {
-                "target_folder": f"02_Capturas_y_WhatsApp/{ym_folder}",
-                "location_label": None,
-                "route_reason": "classified_sticker_or_tiny",
-            }
-            continue
-
+        year_or_nodate = dt.strftime("%Y") if dt else "Sin_Fecha"
         special = is_screenshot_or_document(fname)
-        if special in ("Capturas", "WhatsApp") and not item.has_camera_exif:
-            ym_folder = dt.strftime("%Y-%m") if dt else "Sin_Fecha"
-            staged[item.id] = {
-                "target_folder": f"02_Capturas_y_WhatsApp/{ym_folder}",
-                "location_label": None,
-                "route_reason": f"classified_{special.lower()}",
-            }
-            continue
-        if special == "Documentos":
-            staged[item.id] = {
-                "target_folder": "_Revision_Manual/Documentos",
-                "location_label": None,
-                "route_reason": "classified_documentos",
-            }
-            continue
+
+        if separate_captures:
+            if (
+                special in ("Capturas", "Documentos")
+                or (item.ext.lower() == ".png" and not item.has_camera_exif)
+            ):
+                staged[item.id] = {
+                    "target_folder": f"02_Capturas_y_Documentos/{year_or_nodate}",
+                    "location_label": None,
+                    "route_reason": "classified_capturas",
+                }
+                continue
+            if special == "WhatsApp" or _is_tiny_or_sticker(item):
+                staged[item.id] = {
+                    "target_folder": f"03_Redes_y_Descargas/{year_or_nodate}",
+                    "location_label": None,
+                    "route_reason": "classified_redes",
+                }
+                continue
 
         if dt is None:
             staged[item.id] = {
@@ -420,36 +423,33 @@ def cluster_and_stage_items(
         )
         idx += 1
 
-    # Rule 4: Assign target_folder, consolidating sparse (<3) local events into Momentos Varios
+    # Rule 4: Assign unified target_folder under 01_Recuerdos/<AAAA>/<AAAA-MM>[ - <Lugar_o_Evento>]
     for grp in final_groups:
         start_dt: datetime = grp["start_dt"]
-        end_dt: datetime = grp["end_dt"]
         loc_label: str | None = grp["location_label"]
         grp_items: list[ClusterItem] = grp["items"]
         year = start_dt.strftime("%Y")
+        ym = start_dt.strftime("%Y-%m")
 
+        ai_lbl = next((it.ai_label for it in grp_items if it.ai_label), None)
+        loc_event = (
+            _clean_city_name(loc_label)
+            if (loc_label and not loc_label.startswith("GPS "))
+            else None
+        )
         if grp["kind"] == "trip":
-            start_ymd = start_dt.strftime("%Y-%m-%d")
-            end_md = end_dt.strftime("%m-%d")
-            city_name = _clean_city_name(loc_label or "Destino")
+            city_name = loc_event or "Viaje"
             safe_city = re.sub(r'[<>:"/\\|?*]', "_", city_name).strip()
-            target_folder = f"01_Recuerdos/{year}/{start_ymd} al {end_md} - Viaje a {safe_city}"
+            target_folder = f"01_Recuerdos/{year}/{ym} - {safe_city}"
             route_reason = "multiday_trip"
+        elif ai_lbl or loc_event:
+            place_or_event = ai_lbl or loc_event or ""
+            safe_event = re.sub(r'[<>:"/\\|?*]', "_", place_or_event).strip()
+            target_folder = f"01_Recuerdos/{year}/{ym} - {safe_event}"
+            route_reason = "clustered"
         else:
-            is_local = base_zone is not None and (loc_label is None or loc_label == base_zone)
-            has_ai_override = any(it.ai_label for it in grp_items)
-            if is_local and len(grp_items) < 3 and not has_ai_override:
-                ym = start_dt.strftime("%Y-%m")
-                target_folder = f"01_Recuerdos/{year}/{ym} - Momentos Varios"
-                route_reason = "momentos_varios"
-            else:
-                ymd = start_dt.strftime("%Y-%m-%d")
-                ai_lbl = next((it.ai_label for it in grp_items if it.ai_label), None)
-                loc_event = loc_label if (loc_label and not loc_label.startswith("GPS ")) else None
-                event_name = ai_lbl or loc_event or "Eventos del día"
-                safe_event = re.sub(r'[<>:"/\\|?*]', "_", event_name).strip()
-                target_folder = f"01_Recuerdos/{year}/{ymd} - {safe_event}"
-                route_reason = "clustered"
+            target_folder = f"01_Recuerdos/{year}/{ym}"
+            route_reason = "clustered"
 
         for it in grp_items:
             staged[it.id] = {

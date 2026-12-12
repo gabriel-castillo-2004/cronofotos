@@ -632,9 +632,61 @@ async function loadTree() {
           input.setSelectionRange(input.value.length, input.value.length);
         };
 
+        const mergeBtn = document.createElement("button");
+        mergeBtn.type = "button";
+        mergeBtn.className = "btn-inline-action";
+        mergeBtn.title = "Fusionar con...";
+        mergeBtn.setAttribute("aria-label", `Fusionar ${f.folder}`);
+        mergeBtn.textContent = "🔗";
+        mergeBtn.onclick = async (e) => {
+          e.stopPropagation();
+          if (!state.jobId) return;
+          const dest = prompt(`Fusionar '${f.folder}' dentro de:`, "");
+          if (!dest || dest === f.folder) return;
+          try {
+            await api("/api/tree/merge", "POST", {
+              job_id: state.jobId,
+              from_folders: [f.folder],
+              to_folder: dest,
+            });
+            if (state.selectedFolder === f.folder) state.selectedFolder = dest;
+            logActivity(`Carpeta fusionada: ${f.folder} -> ${dest}`);
+            await loadTree();
+          } catch (err) {
+            showToast(`Error al fusionar: ${err.message}`, "warn");
+          }
+        };
+
+        const splitBtn = document.createElement("button");
+        splitBtn.type = "button";
+        splitBtn.className = "btn-inline-action";
+        splitBtn.title = "Dividir por día o GPS";
+        splitBtn.setAttribute("aria-label", `Dividir ${f.folder}`);
+        splitBtn.textContent = "✂️";
+        splitBtn.onclick = async (e) => {
+          e.stopPropagation();
+          if (!state.jobId) return;
+          const modeRaw = prompt(`Dividir '${f.folder}' por 'day' (día) o 'gps' (ubicación):`, "day");
+          if (!modeRaw) return;
+          const mode = modeRaw.trim().toLowerCase() === "gps" ? "gps" : "day";
+          try {
+            const res = await api("/api/tree/split", "POST", {
+              job_id: state.jobId,
+              folder: f.folder,
+              mode,
+            });
+            logActivity(`Carpeta dividida (${mode}): ${(res.created_folders || []).length} subcarpetas`);
+            await loadTree();
+          } catch (err) {
+            showToast(`Error al dividir: ${err.message}`, "warn");
+          }
+        };
+
         li.appendChild(labelSpan);
         li.appendChild(countPill);
         li.appendChild(renameBtn);
+        li.appendChild(mergeBtn);
+        li.appendChild(splitBtn);
         li.onclick = selectFolder;
         li.onkeydown = (e) => {
           if (e.target && e.target.tagName === "INPUT") return;
@@ -871,7 +923,7 @@ function bindEvents() {
   };
 
   const setTreeMutationBusy = (folderName, activeBtnId, busyText) => {
-    const treeBtnIds = ["btn-rename-folder", "btn-merge-folder", "btn-create-folder"];
+    const treeBtnIds = ["btn-rename-folder", "btn-merge-folder", "btn-split-folder", "btn-create-folder"];
     const originals = {};
     for (const id of treeBtnIds) {
       const el = $(id);
@@ -947,6 +999,54 @@ function bindEvents() {
       restore();
     }
   };
+
+  const splitFolderBtn = $("btn-split-folder");
+  if (splitFolderBtn) {
+    splitFolderBtn.onclick = async () => {
+      if (!state.jobId || !state.selectedFolder) return;
+      const modeRaw = prompt(`Dividir '${state.selectedFolder}' por 'day' o 'gps':`, "day");
+      if (!modeRaw) return;
+      const mode = modeRaw.trim().toLowerCase() === "gps" ? "gps" : "day";
+      const restore = setTreeMutationBusy(state.selectedFolder, "btn-split-folder", "Dividiendo...");
+      try {
+        await api("/api/tree/split", "POST", {
+          job_id: state.jobId,
+          folder: state.selectedFolder,
+          mode,
+        });
+        await loadTree();
+      } catch (err) {
+        showToast(`Error al dividir carpeta: ${err.message}`, "warn");
+      } finally {
+        restore();
+      }
+    };
+  }
+
+  const reclusterBtn = $("btn-recluster-tree");
+  if (reclusterBtn) {
+    reclusterBtn.onclick = async () => {
+      if (!state.jobId) return;
+      const hours = Number($("recluster-hours")?.value || 24);
+      const separate = Boolean($("recluster-separate")?.checked ?? true);
+      const preserve = Boolean($("recluster-preserve")?.checked ?? true);
+      reclusterBtn.disabled = true;
+      try {
+        const res = await api("/api/tree/recluster", "POST", {
+          job_id: state.jobId,
+          time_gap_hours: hours,
+          separate_captures: separate,
+          preserve_manual: preserve,
+        });
+        showToast(`Árbol regenerado (${res.reclustered} reclasificadas, ${res.preserved_manual} manuales)`, "ok");
+        await loadTree();
+      } catch (err) {
+        showToast(`Error al regenerar árbol: ${err.message}`, "warn");
+      } finally {
+        reclusterBtn.disabled = false;
+      }
+    };
+  }
 
   $("btn-create-folder").onclick = async () => {
     if (!state.jobId) return;

@@ -405,7 +405,7 @@ def test_mod18_05_ai_debate_pauses_on_quota_error_and_resumes_only_pending(
 
     core, server, base_url, _data_dir = _start_test_server(tmp_path)
     try:
-        dates = [f"2024-06-{i:02d}" for i in range(1, 8)]  # 7 folders -> Batch 1 (5), Batch 2 (2)
+        dates = [f"2024-{i:02d}-01" for i in range(1, 8)]  # 7 folders -> Batch 1 (5), Batch 2 (2)
         job_id, _src, dest_dir, _shas = _create_multi_folder_scan(base_url, tmp_path, dates)
 
         monkeypatch.setattr(ai_mod, "resolve_cli_binary", lambda cmd, **_kw: "agy")
@@ -415,11 +415,11 @@ def test_mod18_05_ai_debate_pauses_on_quota_error_and_resumes_only_pending(
 
         def _fake_run(argv: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
             prompt = argv[-1] if argv else ""
-            folders = list(dict.fromkeys(re.findall(r"01_Recuerdos/\d{4}/\d{4}-\d{2}-\d{2}[^\"\\]*", prompt)))
+            folders = list(dict.fromkeys(re.findall(r"01_Recuerdos/\d{4}/\d{4}-\d{2}[^\"\\]*", prompt)))
             if not state["fail_batch_2"]:
                 state["resumed_folders"].extend(folders)
-            # Fail when processing June 06/07 during first run
-            if state["fail_batch_2"] and any("2024-06-06" in f or "2024-06-07" in f for f in folders):
+            # Fail when processing 2024-06 / 2024-07 during first run
+            if state["fail_batch_2"] and any("2024-06" in f or "2024-07" in f for f in folders):
                 return subprocess.CompletedProcess(
                     argv,
                     1,
@@ -466,12 +466,12 @@ def test_mod18_05_ai_debate_pauses_on_quota_error_and_resumes_only_pending(
         status_text = json.dumps(res1, ensure_ascii=False).lower()
         assert any(k in status_text for k in ("paused", "pausa", "quota", "cuota", "5/7"))
 
-        # Remaining pending folders (2024-06-06, 2024-06-07) must NOT be overwritten with generic names
+        # Remaining pending folders (2024-06, 2024-07) must NOT be overwritten with generic names
         conn = sqlite3.connect(core.cfg.db_path)
         try:
             pending_rows = conn.execute(
                 "SELECT DISTINCT target_folder FROM media_items WHERE job_id = ? "
-                "AND (target_folder LIKE '%2024-06-06%' OR target_folder LIKE '%2024-06-07%')",
+                "AND (target_folder LIKE '%2024-06%' OR target_folder LIKE '%2024-07%')",
                 (job_id,),
             ).fetchall()
         finally:
@@ -486,8 +486,8 @@ def test_mod18_05_ai_debate_pauses_on_quota_error_and_resumes_only_pending(
         assert code == 200, f"Resume failed ({code}): {res2}"
 
         resumed_set = set(state["resumed_folders"])
-        assert any("2024-06-06" in f for f in resumed_set)
-        assert any("2024-06-07" in f for f in resumed_set)
+        assert any("2024-06" in f for f in resumed_set)
+        assert any("2024-07" in f for f in resumed_set)
         assert not any("2024-06-01" in f for f in resumed_set), "Already debated folders must not be re-debated on resume"
     finally:
         server.shutdown()

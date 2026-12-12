@@ -451,7 +451,7 @@ def test_mod19_04_delta_export_only_new_events_by_year(tmp_path: Path) -> None:
 
         rel_parts = exported_media[0].relative_to(clean_dest).parts
         assert rel_parts[0] == "2025", f"Expected year-first layout YYYY/YYYY-MM-DD - Evento/, got {rel_parts}"
-        assert rel_parts[1].startswith("2025-03-20 - "), f"Expected event folder, got {rel_parts}"
+        assert rel_parts[1].startswith("2025-03 - "), f"Expected event folder, got {rel_parts}"
     finally:
         server.shutdown()
         server.server_close()

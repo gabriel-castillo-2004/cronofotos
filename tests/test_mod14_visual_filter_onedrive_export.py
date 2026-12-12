@@ -230,7 +230,7 @@ def test_mod14_04_folder_filter_and_clear_filter_button(tmp_path: Path) -> None:
     dest_dir = tmp_path / "dest_filter"
     src_dir.mkdir()
     (src_dir / "PXL_20240601_100000.jpg").write_bytes(_make_jpeg_bytes(b"day1"))
-    (src_dir / "PXL_20240605_150000.jpg").write_bytes(_make_jpeg_bytes(b"day2"))
+    (src_dir / "PXL_20240705_150000.jpg").write_bytes(_make_jpeg_bytes(b"day2"))
 
     cfg = OrganizerConfig(db_path=tmp_path / "organizer.db", thumb_cache_dir=tmp_path / "thumbs")
     init_db(cfg.db_path)

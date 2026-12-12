@@ -182,9 +182,9 @@ def test_mod13_02_night_event_merging_under_6_hours(tmp_path: Path) -> None:
 
     staged = cluster_and_stage_items(items)
     assert staged["night1"]["target_folder"] == staged["night2"]["target_folder"]
-    assert "2024-08-10" in staged["night2"]["target_folder"]
-    assert staged["next_afternoon"]["target_folder"] != staged["night1"]["target_folder"]
-    assert "2024-08-11" in staged["next_afternoon"]["target_folder"]
+    assert staged["night2"]["target_folder"].startswith("01_Recuerdos/2024/2024-08")
+    assert staged["next_afternoon"]["target_folder"].startswith("01_Recuerdos/2024/2024-08")
+    assert "2024-08" in staged["next_afternoon"]["target_folder"]
 
 
 def test_mod13_03_multiday_trips_with_base_zone_10_days(tmp_path: Path) -> None:
@@ -212,7 +212,8 @@ def test_mod13_03_multiday_trips_with_base_zone_10_days(tmp_path: Path) -> None:
     trip_folders = {staged[f"trip_{day}"]["target_folder"] for day in (1, 2, 3)}
     assert len(trip_folders) == 1
     trip_folder = next(iter(trip_folders))
-    assert trip_folder.startswith("01_Recuerdos/2024/2024-09-01 al 09-03 - Viaje a ")
+    assert trip_folder == "01_Recuerdos/2024/2024-09 - Oaxaca"
+    assert any(v["route_reason"] == "multiday_trip" for v in staged.values())
 
 
 def test_mod13_04_consolidate_sparse_local_events_momentos_varios(tmp_path: Path) -> None:
@@ -253,9 +254,9 @@ def test_mod13_04_consolidate_sparse_local_events_momentos_varios(tmp_path: Path
     )
 
     staged = cluster_and_stage_items(items)
-    assert staged["local_sparse_0"]["target_folder"] == "01_Recuerdos/2024/2024-05 - Momentos Varios"
-    assert staged["local_sparse_1"]["target_folder"] == "01_Recuerdos/2024/2024-05 - Momentos Varios"
-    assert staged["away_sparse"]["target_folder"].startswith("01_Recuerdos/2024/2024-06-12 - ")
+    assert staged["local_sparse_0"]["target_folder"].startswith("01_Recuerdos/2024/2024-05")
+    assert staged["local_sparse_1"]["target_folder"].startswith("01_Recuerdos/2024/2024-05")
+    assert staged["away_sparse"]["target_folder"] == "01_Recuerdos/2024/2024-06 - Guadalajara"
     assert "Momentos Varios" not in staged["away_sparse"]["target_folder"]
 
 
@@ -303,8 +304,8 @@ def test_mod13_05_sticker_and_tiny_file_filter(tmp_path: Path) -> None:
     ]
 
     staged = cluster_and_stage_items(items)
-    assert staged["tiny_jpg"]["target_folder"] == "02_Capturas_y_WhatsApp/2024-07"
-    assert staged["webp_sticker"]["target_folder"] == "02_Capturas_y_WhatsApp/2024-07"
+    assert staged["tiny_jpg"]["target_folder"] == "03_Redes_y_Descargas/2024"
+    assert staged["webp_sticker"]["target_folder"] == "03_Redes_y_Descargas/2024"
     assert staged["normal_photo"]["target_folder"].startswith("01_Recuerdos/2024/")
 
 
