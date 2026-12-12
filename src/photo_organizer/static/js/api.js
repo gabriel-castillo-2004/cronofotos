@@ -98,6 +98,13 @@ export const updateFaceCluster = (cid, body) => patchJson(`/api/faces/clusters/$
 
 export const fetchCustomPlaces = () => requestJson("/api/settings/places");
 export const addCustomPlace = (payload) => postJson("/api/settings/places", payload);
+export function fetchCurateQueue(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== null && v !== undefined && String(v).trim() !== "") qs.set(k, String(v));
+  });
+  return requestJson(`/api/curate/queue?${qs.toString()}`);
+}
 export const applySwipeCuration = (payload) => postJson("/api/curate/apply", payload);
 export const fetchQuarantine = (jobId = null) =>
   requestJson(jobId ? `/api/curate/quarantine?job_id=${encodeURIComponent(jobId)}` : "/api/curate/quarantine");

@@ -21,6 +21,7 @@ from photo_organizer.services.app_core import _LocalAppCore
 from photo_organizer.services.curate_service import (
     apply_swipe_curation,
     empty_quarantine,
+    get_curate_queue,
     list_quarantined_items,
     resolve_media_file_path,
     restore_quarantined_items,
@@ -96,23 +97,22 @@ def _register_face_routes(app: FastAPI, core: _LocalAppCore) -> None:
         )
 
 
-def register_media_routes(app: FastAPI, core: _LocalAppCore) -> None:
-    """Register /api/thumbnails/*, /api/people/*, and /api/faces/* routes."""
-
-    @app.get("/api/thumbnails/{item_id}")
-    async def get_thumbnail(item_id: str) -> Response:
-        try:
-            data = await asyncio.to_thread(core.get_thumbnail, item_id)
-            return Response(content=data, media_type="image/jpeg")
-        except ApiError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-
-    @app.post("/api/media/batch-classify")
-    async def batch_classify_route(payload: BatchClassifyRequest) -> dict[str, Any]:
-        return await _run_json(
-            core.batch_classify,
-            payload.job_id,
-            [it.model_dump() for it in payload.items],
+def _register_curate_routes(app: FastAPI, core: _LocalAppCore) -> None:
+    @app.get("/api/curate/queue")
+    async def curate_queue_route(
+        folder: str | None = None,
+        job_id: str | None = None,
+        page: int = 1,
+        page_size: int = 200,
+    ) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            get_curate_queue,
+            core.cfg.db_path,
+            core.cfg,
+            folder=folder,
+            job_id=job_id,
+            page=page,
+            page_size=page_size,
         )
 
     @app.post("/api/curate/apply")
@@ -143,6 +143,26 @@ def register_media_routes(app: FastAPI, core: _LocalAppCore) -> None:
     async def empty_quarantine_route(job_id: str | None = None) -> dict[str, Any]:
         return await asyncio.to_thread(empty_quarantine, core.cfg.db_path, core.cfg, job_id)
 
+
+def register_media_routes(app: FastAPI, core: _LocalAppCore) -> None:
+    """Register /api/thumbnails/*, /api/people/*, and /api/faces/* routes."""
+
+    @app.get("/api/thumbnails/{item_id}")
+    async def get_thumbnail(item_id: str) -> Response:
+        try:
+            data = await asyncio.to_thread(core.get_thumbnail, item_id)
+            return Response(content=data, media_type="image/jpeg")
+        except ApiError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/media/batch-classify")
+    async def batch_classify_route(payload: BatchClassifyRequest) -> dict[str, Any]:
+        return await _run_json(
+            core.batch_classify,
+            payload.job_id,
+            [it.model_dump() for it in payload.items],
+        )
+
     @app.get("/api/media/{item_id}/file")
     async def get_media_file(item_id: str) -> FileResponse:
         path = await asyncio.to_thread(resolve_media_file_path, core.cfg.db_path, core.cfg, item_id)
@@ -152,3 +172,4 @@ def register_media_routes(app: FastAPI, core: _LocalAppCore) -> None:
 
     _register_people_routes(app, core)
     _register_face_routes(app, core)
+    _register_curate_routes(app, core)

@@ -11,6 +11,7 @@ from photo_organizer.db import init_db, open_connection
 from photo_organizer.services.curate_service import (
     apply_swipe_curation,
     empty_quarantine,
+    get_curate_queue,
     list_quarantined_items,
     resolve_media_file_path,
     restore_quarantined_items,
@@ -112,6 +113,11 @@ def test_mod28_02_quarantine_apply_restore_and_empty(tmp_path: Path) -> None:
     cat = json.loads((export_dir / "_CATALOGO_MULTIMEDIA.json").read_text(encoding="utf-8"))
     assert cat["total_photos"] == 2
     assert resolve_media_file_path(db_path, cfg, "k1") == export_dir / rel_keep
+
+    queue = get_curate_queue(db_path, cfg)
+    assert queue["job_id"] == "j1"
+    assert queue["total_items"] == 2
+    assert len(queue["folders"]) == 1
 
 
 def test_mod28_03_lan_origin_guard() -> None:

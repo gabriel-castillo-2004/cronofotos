@@ -47,7 +47,10 @@ def create_app(cfg: OrganizerConfig | None = None) -> Any:
         )
         if not ok:
             return JSONResponse({"detail": msg}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     from photo_organizer.api.ai_routes import register_ai_routes
     from photo_organizer.api.export_routes import register_export_routes

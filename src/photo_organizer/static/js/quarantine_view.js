@@ -37,10 +37,12 @@ export async function refreshQuarantineModal(onMutated) {
 
 export function bindQuarantineModal(onMutated) {
   const qModal = el("quarantine-modal");
-  el("btn-open-quarantine")?.addEventListener("click", async () => {
+  const openQuarantine = async () => {
     qModal?.showModal();
     await refreshQuarantineModal(onMutated);
-  });
+  };
+  el("btn-open-quarantine")?.addEventListener("click", openQuarantine);
+  el("btn-open-quarantine-top")?.addEventListener("click", openQuarantine);
   el("btn-quarantine-close")?.addEventListener("click", () => qModal?.close());
   el("btn-quarantine-restore-all")?.addEventListener("click", async () => {
     const data = await api.fetchQuarantine(state.jobId);

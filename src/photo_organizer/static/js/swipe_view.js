@@ -103,18 +103,22 @@ function renderSwipeCard() {
   }
 }
 
-async function loadSwipePage(page = 1, append = false) {
-  if (!state.jobId || loadingMore) return;
+async function loadSwipePage(page = 1, append = false, refreshScopes = false) {
+  if (loadingMore) return;
   loadingMore = true;
-  const scope = el("swipe-scope-select")?.value || "__ALL__";
+  const scope = refreshScopes ? "__ALL__" : (el("swipe-scope-select")?.value || "__ALL__");
   try {
-    const data = await api.fetchTree({
+    const data = await api.fetchCurateQueue({
       job_id: state.jobId,
       folder: scope === "__ALL__" ? undefined : scope,
       page,
       page_size: 200,
     });
-    const rows = (data.items || []).filter((it) => it.export_state !== "EXCLUDED");
+    if (data.job_id && !state.jobId) state.jobId = data.job_id;
+    if (refreshScopes && Array.isArray(data.folders)) {
+      populateScopeOptions(data.folders);
+    }
+    const rows = data.items || [];
     swipeTotal = Number(data.total_items || rows.length);
     swipePage = page;
     swipeItems = append ? [...swipeItems, ...rows] : rows;
@@ -131,12 +135,12 @@ async function loadSwipePage(page = 1, append = false) {
   }
 }
 
-function populateScopeOptions() {
+function populateScopeOptions(folders = state.folders) {
   const select = el("swipe-scope-select");
   if (!select) return;
-  const current = state.selectedFolder || "__ALL__";
+  const current = select.value || state.selectedFolder || "__ALL__";
   const opts = ['<option value="__ALL__">Todas las carpetas</option>'];
-  for (const f of state.folders || []) {
+  for (const f of folders || []) {
     const name = String(f.folder || "");
     if (!name || name === "_Duplicados" || name === "_Omitidos") continue;
     const esc = name.replace(/"/g, "&quot;");
@@ -211,9 +215,8 @@ export function bindSwipeEvents(refreshCallback) {
   const modal = el("swipe-modal");
   el("btn-open-swipe")?.addEventListener("click", async () => {
     discardIds = [];
-    populateScopeOptions();
     modal?.showModal();
-    await loadSwipePage(1, false);
+    await loadSwipePage(1, false, true);
   });
   el("btn-swipe-close")?.addEventListener("click", () => {
     el("swipe-video")?.pause();

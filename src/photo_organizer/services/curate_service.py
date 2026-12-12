@@ -258,3 +258,72 @@ def resolve_media_file_path(db_path: Path, cfg: OrganizerConfig, item_id: str) -
                 return candidate
     src = Path(str(row["source_path"] or ""))
     return src if src.is_file() else None
+
+
+def _resolve_active_job_id(conn: Any, job_id: str | None) -> str | None:
+    if job_id:
+        return job_id
+    row = conn.execute(
+        "SELECT job_id FROM media_items WHERE is_duplicate = 0 "
+        "AND export_state IN ('EXPORTED', 'VERIFIED', 'PENDING_EXPORT') "
+        "ORDER BY rowid DESC LIMIT 1"
+    ).fetchone()
+    return str(row["job_id"]) if row else None
+
+
+def get_curate_queue(
+    db_path: Path,
+    cfg: OrganizerConfig,
+    *,
+    folder: str | None = None,
+    job_id: str | None = None,
+    page: int = 1,
+    page_size: int = 200,
+) -> dict[str, Any]:
+    """Load active media queue and folder scopes directly from SQLite/export_dir for Swipe mode."""
+    conn = open_connection(db_path)
+    try:
+        resolved_job = _resolve_active_job_id(conn, job_id)
+        base_where = (
+            "is_duplicate = 0 AND export_state IN ('EXPORTED', 'VERIFIED', 'PENDING_EXPORT') "
+            "AND target_folder NOT LIKE '_Duplicados%' AND target_folder NOT LIKE '_Omitidos%'"
+        )
+        base_params: list[Any] = []
+        if resolved_job:
+            base_where += " AND job_id = ?"
+            base_params.append(resolved_job)
+
+        folder_rows = conn.execute(
+            f"SELECT target_folder, COUNT(*) AS cnt FROM media_items WHERE {base_where} "
+            "GROUP BY target_folder ORDER BY target_folder ASC",
+            base_params,
+        ).fetchall()
+        folders = [{"folder": str(r["target_folder"]), "count": int(r["cnt"])} for r in folder_rows]
+
+        where = base_where
+        params = list(base_params)
+        if folder and folder != "__ALL__":
+            where += " AND (target_folder = ? OR REPLACE(target_folder, '01_Recuerdos/', '') = ?)"
+            params.extend([folder, _normalize_exported_folder(folder)])
+
+        total_row = conn.execute(f"SELECT COUNT(*) AS cnt FROM media_items WHERE {where}", params).fetchone()
+        total_items = int(total_row["cnt"]) if total_row else 0
+        offset = max(0, (max(1, page) - 1) * max(1, page_size))
+        rows = conn.execute(
+            f"SELECT id, target_folder, target_filename, ext, captured_at, export_state, size_bytes "
+            f"FROM media_items WHERE {where} "
+            "ORDER BY COALESCE(captured_at, '') DESC, target_filename ASC LIMIT ? OFFSET ?",
+            [*params, max(1, page_size), offset],
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return {
+        "job_id": resolved_job,
+        "export_dir": str(cfg.export_dir),
+        "total_items": total_items,
+        "page": max(1, page),
+        "page_size": max(1, page_size),
+        "folders": folders,
+        "items": [dict(r) for r in rows],
+    }
