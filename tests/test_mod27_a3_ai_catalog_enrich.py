@@ -132,7 +132,7 @@ def test_mod27_a3_02_enrich_persists_descriptions_and_updates_catalog(
         json_data = json.loads((dest_dir / CATALOG_JSON_FILENAME).read_text(encoding="utf-8"))
         assert "Comida familiar de fin de semana en Casa Cocotitlán." in md_text
         assert "Cocotitlán" in md_text
-        assert json_data["folders"][0]["target_folder"] == new_folder
+        assert json_data["folders"][0]["target_folder"] == "2024/2024-08 - Reunión Familiar en Cocotitlán"
     finally:
         server.shutdown()
         server.server_close()

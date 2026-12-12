@@ -74,7 +74,8 @@ def test_mod27_a2_01_catalog_generation_and_delta_export(tmp_path: Path) -> None
     json_path = dest_dir / CATALOG_JSON_FILENAME
     assert md_path.is_file() and json_path.is_file()
     md_text = md_path.read_text(encoding="utf-8")
-    assert "01_Recuerdos/2024/2024-08 - Casa Cocotitlán" in md_text
+    assert "2024/2024-08 - Casa Cocotitlán" in md_text
+    assert "01_Recuerdos/2024/2024-08 - Casa Cocotitlán" not in md_text
     assert "Casa Cocotitlán" in md_text
     assert "familia" in md_text
 
@@ -82,6 +83,7 @@ def test_mod27_a2_01_catalog_generation_and_delta_export(tmp_path: Path) -> None
     assert cat_data["total_photos"] == 1
     assert cat_data["total_videos"] == 1
     assert len(cat_data["folders"]) == 1
+    assert cat_data["folders"][0]["target_folder"] == "2024/2024-08 - Casa Cocotitlán"
 
     # Add a new pending item in a second delta export; m1 and m2 must NOT be re-copied
     sha5, sz5 = _write_media(src_dir / "new2.jpg", b"\xff\xd8\xff\xe0new2" * 80)

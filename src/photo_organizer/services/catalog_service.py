@@ -15,6 +15,14 @@ CATALOG_MD_FILENAME = "_CATALOGO_MULTIMEDIA.md"
 CATALOG_JSON_FILENAME = "_CATALOGO_MULTIMEDIA.json"
 
 
+def _normalize_exported_folder(folder: str) -> str:
+    """Align catalog folder paths with the physical exporter layout."""
+    norm = folder.replace("\\", "/").strip("/")
+    if norm.startswith("01_Recuerdos/"):
+        return norm[len("01_Recuerdos/") :]
+    return norm
+
+
 def _atomic_write_text(path: Path, content: str) -> None:
     tmp = path.with_suffix(f"{path.suffix}.tmp")
     tmp.write_text(content, encoding="utf-8")
@@ -35,7 +43,7 @@ def _load_folder_descriptions(conn: Any) -> dict[str, dict[str, Any]]:
                 kws = json.loads(r["keywords_json"] or "[]")
             except json.JSONDecodeError:
                 kws = []
-            out[str(r["folder_path"])] = {
+            out[_normalize_exported_folder(str(r["folder_path"]))] = {
                 "title": str(r["title"] or ""),
                 "summary": str(r["summary"] or ""),
                 "keywords": [str(k).strip() for k in kws if str(k).strip()] if isinstance(kws, list) else [],
@@ -71,7 +79,7 @@ def _build_folder_entries(
     by_folder: dict[str, dict[str, Any]] = {}
     totals = {"photos": 0, "videos": 0, "bytes": 0}
     for r in rows:
-        tf = str(r["target_folder"])
+        tf = _normalize_exported_folder(str(r["target_folder"]))
         entry = by_folder.setdefault(
             tf,
             {
