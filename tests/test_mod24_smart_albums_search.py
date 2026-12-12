@@ -160,7 +160,9 @@ def _seed_media_dataset(db_path: Path, src_dir: Path) -> str:
     try:
         conn.execute(
             """
-            INSERT INTO jobs (id, source_dir, dest_dir, status, stage, total_files, processed_files, created_at, updated_at)
+            INSERT INTO jobs (
+                id, source_dir, dest_dir, status, stage, total_files, processed_files, created_at, updated_at
+            )
             VALUES (?, ?, ?, 'completed', 'done', ?, ?, '2024-06-01T00:00:00+00:00', '2024-06-01T00:00:00+00:00')
             """,
             (job_id, str(src_dir), str(src_dir.parent / "dest"), len(rows), len(rows)),
@@ -380,7 +382,12 @@ def test_mod24_03_smart_albums_crud_and_dynamic_counts(tmp_path: Path) -> None:
                           'Cancun, Playa', ?, '01_Recuerdos/2024/2024-06-15 - Playa',
                           '2024-06-17_12-00-00_001.jpg', 'PENDING_EXPORT')
                 """,
-                ("item-5", job_id, str(tmp_path / "src" / "playa_extra.jpg"), json.dumps({"width": 1600, "height": 900})),
+                (
+                    "item-5",
+                    job_id,
+                    str(tmp_path / "src" / "playa_extra.jpg"),
+                    json.dumps({"width": 1600, "height": 900}),
+                ),
             )
             conn.commit()
         finally:

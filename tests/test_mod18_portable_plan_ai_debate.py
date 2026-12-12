@@ -27,7 +27,6 @@ import subprocess
 import sys
 import threading
 import time
-import types
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -52,10 +51,7 @@ def _make_jpeg_bytes(tag: bytes) -> bytes:
     payload = tag + b"\x00\x01\x02\x03"
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
@@ -117,8 +113,12 @@ def _start_test_server(tmp_path: Path) -> tuple[Any, http.server.ThreadingHTTPSe
 
 def _discover_plan_endpoints(js: str) -> tuple[str | None, str | None]:
     """Find plan export/import endpoint paths referenced in app.js."""
-    export_match = re.search(r"""['"](/api/[^'"]*plan[^'"]*export[^'"]*|/api/[^'"]*export[^'"]*plan[^'"]*)['"]""", js, re.IGNORECASE)
-    import_match = re.search(r"""['"](/api/[^'"]*plan[^'"]*import[^'"]*|/api/[^'"]*import[^'"]*plan[^'"]*)['"]""", js, re.IGNORECASE)
+    export_match = re.search(
+        r"""['"](/api/[^'"]*plan[^'"]*export[^'"]*|/api/[^'"]*export[^'"]*plan[^'"]*)['"]""", js, re.IGNORECASE
+    )
+    import_match = re.search(
+        r"""['"](/api/[^'"]*plan[^'"]*import[^'"]*|/api/[^'"]*import[^'"]*plan[^'"]*)['"]""", js, re.IGNORECASE
+    )
     return (
         export_match.group(1) if export_match else None,
         import_match.group(1) if import_match else None,
@@ -175,13 +175,52 @@ def test_mod18_01_ui_portable_plan_and_ai_debate_controls() -> None:
     assert import_ep is not None, "app.js must wire an endpoint for Importar Plan (.json)"
 
 
+def _patch_plan_entry(obj: Any, first_sha: str, new_folder: str) -> bool:
+    keys = ("target_folder", "folder", "carpeta_destino", "dest_folder")
+    if isinstance(obj, dict):
+        if first_sha in obj:
+            val = obj[first_sha]
+            if isinstance(val, str):
+                obj[first_sha] = new_folder
+                return True
+            if isinstance(val, dict) and any(k in val for k in keys):
+                k = next(k for k in keys if k in val)
+                val[k] = new_folder
+                return True
+        return any(_patch_plan_entry(v, first_sha, new_folder) for v in obj.values())
+    if isinstance(obj, list):
+        for item in obj:
+            if isinstance(item, dict) and item.get("sha256") == first_sha:
+                k = next((k for k in keys if k in item), "target_folder")
+                item[k] = new_folder
+                return True
+            if _patch_plan_entry(item, first_sha, new_folder):
+                return True
+    return False
+
+
+def _load_exported_plan(base_url: str, export_ep: str, job_id: str, dest_dir: Path) -> tuple[Path, Any]:
+    code, exp_res = _http_json("POST", base_url, export_ep, {"job_id": job_id})
+    if code == 404:
+        code, exp_res = _http_json("GET", base_url, f"{export_ep}?job_id={job_id}")
+    assert code == 200, f"Plan export failed ({code}): {exp_res}"
+    plan_file = (
+        Path(exp_res["plan_path"])
+        if isinstance(exp_res.get("plan_path"), str)
+        else (dest_dir / "_cronofotos_plan.json")
+    )
+    if not plan_file.exists() and isinstance(exp_res.get("plan"), dict):
+        return plan_file, exp_res["plan"]
+    assert plan_file.exists(), "_cronofotos_plan.json must be written on export"
+    return plan_file, json.loads(plan_file.read_text(encoding="utf-8"))
+
+
 def test_mod18_02_plan_export_import_syncs_sqlite_without_touching_media(tmp_path: Path) -> None:
-    """Exporting and importing _cronofotos_plan.json persists sha256->folder, folder states, and debate history in SQLite without touching media files."""
+    """Exporting and importing _cronofotos_plan.json persists plan state in SQLite without touching media."""
     core, server, base_url, _data_dir = _start_test_server(tmp_path)
     try:
         dates = ["2024-03-01", "2024-03-05", "2024-03-10"]
         job_id, src_dir, dest_dir, sha_by_name = _create_multi_folder_scan(base_url, tmp_path, dates)
-
         src_mtimes_before = {p.name: p.stat().st_mtime_ns for p in src_dir.iterdir()}
 
         js = _read_static("app.js")
@@ -189,63 +228,17 @@ def test_mod18_02_plan_export_import_syncs_sqlite_without_touching_media(tmp_pat
         export_ep = export_ep or "/api/tree/plan/export"
         import_ep = import_ep or "/api/tree/plan/import"
 
-        code, exp_res = _http_json("POST", base_url, export_ep, {"job_id": job_id})
-        if code == 404:
-            code, exp_res = _http_json("GET", base_url, f"{export_ep}?job_id={job_id}")
-        assert code == 200, f"Plan export failed ({code}): {exp_res}"
-
-        plan_file = dest_dir / "_cronofotos_plan.json"
-        if not plan_file.exists() and isinstance(exp_res.get("plan_path"), str):
-            plan_file = Path(exp_res["plan_path"])
-        if not plan_file.exists() and isinstance(exp_res.get("plan"), dict):
-            plan_data = exp_res["plan"]
-        else:
-            assert plan_file.exists(), "_cronofotos_plan.json must be written on export"
-            plan_data = json.loads(plan_file.read_text(encoding="utf-8"))
-
-        # Verify plan structure contains sha256 -> carpeta destino, folder state, and debate history
+        plan_file, plan_data = _load_exported_plan(base_url, export_ep, job_id, dest_dir)
         plan_text = json.dumps(plan_data, ensure_ascii=False)
         for sha in sha_by_name.values():
             assert sha in plan_text, f"Exported plan must map sha256 {sha} to target folder"
 
-        # Verify media files were NOT copied to dest_dir and source files were untouched
-        dest_media = [p for p in dest_dir.rglob("*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}]
-        assert dest_media == [], "Plan export must not copy media files yet"
+        assert [p for p in dest_dir.rglob("*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}] == []
         assert {p.name: p.stat().st_mtime_ns for p in src_dir.iterdir()} == src_mtimes_before
 
-        # Modify target folder for one sha256 in the plan and mark it debated with history, then import
         first_sha = next(iter(sha_by_name.values()))
         new_folder = "01_Recuerdos/2024/2024-03-01 - Boda Ana y Luis en Oaxaca"
-
-        def _patch_plan(obj: Any) -> bool:
-            if isinstance(obj, dict):
-                if first_sha in obj:
-                    val = obj[first_sha]
-                    if isinstance(val, str):
-                        obj[first_sha] = new_folder
-                        return True
-                    if isinstance(val, dict):
-                        for k in ("target_folder", "folder", "carpeta_destino", "dest_folder"):
-                            if k in val:
-                                val[k] = new_folder
-                                return True
-                for v in obj.values():
-                    if _patch_plan(v):
-                        return True
-            elif isinstance(obj, list):
-                for item in obj:
-                    if isinstance(item, dict) and item.get("sha256") == first_sha:
-                        for k in ("target_folder", "folder", "carpeta_destino", "dest_folder"):
-                            if k in item:
-                                item[k] = new_folder
-                                return True
-                        item["target_folder"] = new_folder
-                        return True
-                    if _patch_plan(item):
-                        return True
-            return False
-
-        assert _patch_plan(plan_data), "Could not locate sha256 entry in exported plan JSON"
+        assert _patch_plan_entry(plan_data, first_sha, new_folder), "Could not locate sha256 in plan JSON"
         if isinstance(plan_data, dict):
             if isinstance(plan_data.get("folders"), dict):
                 plan_data["folders"][new_folder] = {
@@ -257,29 +250,20 @@ def test_mod18_02_plan_export_import_syncs_sqlite_without_touching_media(tmp_pat
                 plan_data["debate_history"].append({"folder": new_folder, "role": "Auditor", "final": new_folder})
 
         plan_file.write_text(json.dumps(plan_data, ensure_ascii=False, indent=2), encoding="utf-8")
-
         code, imp_res = _http_json(
-            "POST",
-            base_url,
-            import_ep,
-            {"job_id": job_id, "plan": plan_data, "plan_path": str(plan_file)},
+            "POST", base_url, import_ep, {"job_id": job_id, "plan": plan_data, "plan_path": str(plan_file)}
         )
         assert code == 200, f"Plan import failed ({code}): {imp_res}"
 
-        # Verify SQLite reflects the imported target_folder without touching media files
         conn = sqlite3.connect(core.cfg.db_path)
         try:
             row = conn.execute(
-                "SELECT target_folder FROM media_items WHERE job_id = ? AND sha256 = ?",
-                (job_id, first_sha),
+                "SELECT target_folder FROM media_items WHERE job_id = ? AND sha256 = ?", (job_id, first_sha)
             ).fetchone()
         finally:
             conn.close()
-
-        assert row is not None
-        assert row[0] == new_folder
-        dest_media_after = [p for p in dest_dir.rglob("*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}]
-        assert dest_media_after == []
+        assert row is not None and row[0] == new_folder
+        assert [p for p in dest_dir.rglob("*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}] == []
     finally:
         server.shutdown()
         server.server_close()
@@ -289,9 +273,7 @@ def test_mod18_03_plan_atomic_save_tmp_and_os_replace(tmp_path: Path, monkeypatc
     """Saving _cronofotos_plan.json uses a .tmp file followed by os.replace."""
     _core, server, base_url, _data_dir = _start_test_server(tmp_path)
     try:
-        job_id, _src, dest_dir, _shas = _create_multi_folder_scan(
-            base_url, tmp_path, ["2024-04-01", "2024-04-02"]
-        )
+        job_id, _src, dest_dir, _shas = _create_multi_folder_scan(base_url, tmp_path, ["2024-04-01", "2024-04-02"])
         js = _read_static("app.js")
         export_ep, _ = _discover_plan_endpoints(js)
         export_ep = export_ep or "/api/tree/plan/export"
@@ -310,9 +292,7 @@ def test_mod18_03_plan_atomic_save_tmp_and_os_replace(tmp_path: Path, monkeypatc
             code, _res = _http_json("GET", base_url, f"{export_ep}?job_id={job_id}")
         assert code == 200
 
-        plan_replacements = [
-            (s, d) for s, d in replace_calls if "_cronofotos_plan.json" in d
-        ]
+        plan_replacements = [(s, d) for s, d in replace_calls if "_cronofotos_plan.json" in d]
         assert plan_replacements, "Expected atomic os.replace call targeting _cronofotos_plan.json"
         assert any(".tmp" in s for s, _d in plan_replacements), (
             f"Expected .tmp source in os.replace for plan, got: {plan_replacements}"
@@ -400,7 +380,7 @@ def test_mod18_04_ai_debate_two_roles_batches_of_5(tmp_path: Path, monkeypatch: 
 def test_mod18_05_ai_debate_pauses_on_quota_error_and_resumes_only_pending(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """On agy quota/auth error, ai-debate pauses immediately without overwriting pending folders, and resume processes only pending ones."""
+    """On agy quota/auth error, ai-debate pauses without overwriting pending folders, and resume continues pending."""
     import photo_organizer.ai_classifier as ai_mod
 
     core, server, base_url, _data_dir = _start_test_server(tmp_path)
@@ -449,12 +429,7 @@ def test_mod18_05_ai_debate_pauses_on_quota_error_and_resumes_only_pending(
                     ],
                 }
             else:
-                payload = {
-                    "proposals": [
-                        {"folder": f, "proposed_name": "Concierto Verano"}
-                        for f in folders
-                    ]
-                }
+                payload = {"proposals": [{"folder": f, "proposed_name": "Concierto Verano"} for f in folders]}
             return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(payload, ensure_ascii=False), stderr="")
 
         monkeypatch.setattr(subprocess, "run", _fake_run)
@@ -488,7 +463,9 @@ def test_mod18_05_ai_debate_pauses_on_quota_error_and_resumes_only_pending(
         resumed_set = set(state["resumed_folders"])
         assert any("2024-06" in f for f in resumed_set)
         assert any("2024-07" in f for f in resumed_set)
-        assert not any("2024-06-01" in f for f in resumed_set), "Already debated folders must not be re-debated on resume"
+        assert not any("2024-06-01" in f for f in resumed_set), (
+            "Already debated folders must not be re-debated on resume"
+        )
     finally:
         server.shutdown()
         server.server_close()

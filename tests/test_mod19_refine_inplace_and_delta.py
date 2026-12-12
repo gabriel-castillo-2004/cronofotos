@@ -44,10 +44,7 @@ def _make_jpeg_bytes(tag: bytes) -> bytes:
     payload = tag + b"\x00\x01\x02\x03"
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
@@ -237,9 +234,7 @@ def test_mod19_02_refine_inplace_merge_rename_collision_and_cleanup(tmp_path: Pa
         assert ref_code == 200, f"Refine failed ({ref_code}): {ref_res}"
 
         # Verify zero file loss and exact SHA-256 preservation
-        exported_media = [
-            p for p in dest_dir.rglob("*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}
-        ]
+        exported_media = [p for p in dest_dir.rglob("*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}]
         assert len(exported_media) == 3
         actual_shas = {_sha256_file(p): p for p in exported_media}
         assert set(actual_shas.keys()) == {sha_a, sha_b, sha_c}
@@ -290,7 +285,7 @@ def test_mod19_03_delta_scan_omits_files_in_previous_plan_and_index(tmp_path: Pa
 
         plan_old_sha = _sha256_bytes(plan_old_bytes)
         idx_old_sha = _sha256_bytes(idx_old_bytes)
-        brand_new_sha = _sha256_bytes(brand_new_bytes)
+        _sha256_bytes(brand_new_bytes)
 
         prev_dir = tmp_path / "previous_backup_meta"
         prev_dir.mkdir()
@@ -443,9 +438,7 @@ def test_mod19_04_delta_export_only_new_events_by_year(tmp_path: Path) -> None:
         assert exp_code == 200, f"Delta export failed: {exp_res}"
         assert exp_res.get("exported", 0) == 1
 
-        exported_media = [
-            p for p in clean_dest.rglob("*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}
-        ]
+        exported_media = [p for p in clean_dest.rglob("*") if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg"}]
         assert len(exported_media) == 1
         assert _sha256_file(exported_media[0]) == new_sha
 

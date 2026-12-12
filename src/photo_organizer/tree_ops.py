@@ -22,9 +22,7 @@ def _clean_segment(name: str) -> str:
     return _UNSAFE_WIN_CHARS.sub("_", name).strip() or "Grupo"
 
 
-def rename_tree_folder(
-    conn: sqlite3.Connection, job_id: str, old_folder: str, new_folder: str
-) -> dict[str, Any]:
+def rename_tree_folder(conn: sqlite3.Connection, job_id: str, old_folder: str, new_folder: str) -> dict[str, Any]:
     """Rename an exact folder or path prefix and mark items as manually curated."""
     clean_old = old_folder.strip().strip("/\\")
     clean_new = new_folder.strip().strip("/\\")

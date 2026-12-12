@@ -30,8 +30,6 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
@@ -49,10 +47,7 @@ def _make_jpeg_bytes(tag: bytes) -> bytes:
     payload = tag + b"\x00\x01\x02\x03"
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
@@ -271,11 +266,7 @@ def test_mod17_03_incremental_export_to_clean_folder_and_updates_both_indexes(tm
         assert exp_code == 200
         assert exp_res["exported"] == 1
 
-        exported_media = [
-            p
-            for p in clean_dest.rglob("*.jpg")
-            if "_Duplicados" not in p.parts
-        ]
+        exported_media = [p for p in clean_dest.rglob("*.jpg") if "_Duplicados" not in p.parts]
         assert len(exported_media) == 1
         rel = exported_media[0].relative_to(clean_dest).as_posix()
         # Organized directly by YYYY/YYYY-MM-DD - Evento/... for dragging into Google Drive

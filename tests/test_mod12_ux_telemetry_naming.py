@@ -18,7 +18,6 @@ Verifies:
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 import shutil
 import subprocess
@@ -45,10 +44,7 @@ def _make_jpeg_bytes(tag: bytes) -> bytes:
     payload = tag + b"\x00\x01\x02\x03"
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
@@ -82,20 +78,18 @@ def test_mod12_01_header_ai_status_pill_and_health_endpoint(
     with monkeypatch.context() as mp:
         mp.setattr(shutil, "which", lambda b, **_kw: str(shim) if "agy" in str(b) else None)
         h_ok = core.health()
-        assert any(
-            h_ok.get(k) is True
-            for k in ("agy_ok", "ai_ok", "ai_available", "agy_available")
-        ), f"Expected live AI availability True in health(): {h_ok}"
+        assert any(h_ok.get(k) is True for k in ("agy_ok", "ai_ok", "ai_available", "agy_available")), (
+            f"Expected live AI availability True in health(): {h_ok}"
+        )
         assert h_ok.get("ai_model") or h_ok.get("model")
 
     # 2. When agy binary is missing -> fallback status
     with monkeypatch.context() as mp:
         mp.setattr(shutil, "which", lambda _b, **_kw: None)
         h_fb = core.health()
-        assert any(
-            h_fb.get(k) is False
-            for k in ("agy_ok", "ai_ok", "ai_available", "agy_available")
-        ), f"Expected live AI availability False in health(): {h_fb}"
+        assert any(h_fb.get(k) is False for k in ("agy_ok", "ai_ok", "ai_available", "agy_available")), (
+            f"Expected live AI availability False in health(): {h_fb}"
+        )
 
 
 def test_mod12_02_action_feedback_spinner_toast_activity_log_and_open_dest() -> None:
@@ -130,9 +124,7 @@ def test_mod12_03_incremental_progress_every_25_files_during_dedup(tmp_path: Pat
     dest_dir = tmp_path / "dest_60"
     src_dir.mkdir()
     for idx in range(60):
-        (src_dir / f"PXL_20240801_{idx:06d}.jpg").write_bytes(
-            _make_jpeg_bytes(f"photo_{idx}".encode("ascii"))
-        )
+        (src_dir / f"PXL_20240801_{idx:06d}.jpg").write_bytes(_make_jpeg_bytes(f"photo_{idx}".encode("ascii")))
 
     cfg = OrganizerConfig(
         db_path=tmp_path / "organizer.db",
@@ -151,8 +143,7 @@ def test_mod12_03_incremental_progress_every_25_files_during_dedup(tmp_path: Pat
     phase1_processed = [
         s["processed_files"]
         for s in snapshots
-        if s.get("phase_label") == "1/4 Depurando duplicados"
-        and s.get("stage") in ("discovery", "hashing")
+        if s.get("phase_label") == "1/4 Depurando duplicados" and s.get("stage") in ("discovery", "hashing")
     ]
     assert any(0 < count < 60 for count in phase1_processed), (
         f"Expected intermediate processed_files during phase 1/4, got: {phase1_processed}"
@@ -292,9 +283,7 @@ def test_mod12_05_regenerate_ai_names_invalidates_cache_and_reports_engine(
 
     conn = open_connection(cfg.db_path)
     try:
-        stale = conn.execute(
-            "SELECT * FROM ai_cache WHERE cache_key = 'stale_key'"
-        ).fetchone()
+        stale = conn.execute("SELECT * FROM ai_cache WHERE cache_key = 'stale_key'").fetchone()
         assert stale is None, "Prior ai_cache entries must be invalidated on regenerate"
         folders = [
             r["target_folder"]

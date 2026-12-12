@@ -159,7 +159,7 @@ def test_mod_05_cli_resolution_and_missing_binary_fallbacks_without_file_not_fou
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """External CLIs (agy, ffmpeg, exiftool) resolve via shutil.which and trigger fallbacks when absent without raising FileNotFoundError."""
+    """External CLIs resolve via shutil.which and trigger fallbacks when absent without FileNotFoundError."""
     import os
     import shutil
     import subprocess

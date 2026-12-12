@@ -59,10 +59,7 @@ def _make_jpeg_bytes(tag: bytes = b"img", min_bytes: int = 20000) -> bytes:
         payload = payload + (b"\xaa" * (min_bytes - len(payload)))
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
@@ -119,21 +116,22 @@ def _load_clusters_from_dir(face_clusters_dir: Path) -> list[dict[str, Any]]:
     return records
 
 
+class _FakeCvArray:
+    def __init__(self, width: int = 400, height: int = 400, tag: str = "") -> None:
+        self.shape = (height, width, 3)
+        self.tag = tag
+
+    def __getitem__(self, item: Any) -> "_FakeCvArray":
+        if isinstance(item, tuple) and len(item) == 2:
+            ys, xs = item
+            h = max(1, (ys.stop or 100) - (ys.start or 0)) if isinstance(ys, slice) else 100
+            w = max(1, (xs.stop or 100) - (xs.start or 0)) if isinstance(xs, slice) else 100
+            return _FakeCvArray(width=w, height=h, tag=self.tag)
+        return self
+
+
 def _make_fake_cv2_sf(embeddings_by_filename: dict[str, list[list[float]]]) -> types.ModuleType:
     """Build fake cv2 with FaceDetectorYN + FaceRecognizerSF for deterministic embedding clustering."""
-
-    class _FakeArray:
-        def __init__(self, width: int = 400, height: int = 400, tag: str = "") -> None:
-            self.shape = (height, width, 3)
-            self.tag = tag
-
-        def __getitem__(self, item: Any) -> "_FakeArray":
-            if isinstance(item, tuple) and len(item) == 2:
-                ys, xs = item
-                h = max(1, (ys.stop or 100) - (ys.start or 0)) if isinstance(ys, slice) else 100
-                w = max(1, (xs.stop or 100) - (xs.start or 0)) if isinstance(xs, slice) else 100
-                return _FakeArray(width=w, height=h, tag=self.tag)
-            return self
 
     class _FakeDetectorYN:
         @staticmethod
@@ -143,10 +141,9 @@ def _make_fake_cv2_sf(embeddings_by_filename: dict[str, list[list[float]]]) -> t
         def setInputSize(self, _size: tuple[int, int]) -> None:
             pass
 
-        def detect(self, img: _FakeArray) -> tuple[int, list[list[float]]]:
+        def detect(self, img: _FakeCvArray) -> tuple[int, list[list[float]]]:
             embs = embeddings_by_filename.get(img.tag, [])
-            # YuNet format: [x, y, w, h, ...landmarks..., score]
-            faces = [[50.0, 50.0, 120.0, 120.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.98] for _ in embs]
+            faces = [[50.0, 50.0, 120.0, 120.0] + [0.0] * 10 + [0.98] for _ in embs]
             return len(faces), faces
 
     class _FakeRecognizerSF:
@@ -154,19 +151,17 @@ def _make_fake_cv2_sf(embeddings_by_filename: dict[str, list[list[float]]]) -> t
         def create(*_args: Any, **_kwargs: Any) -> "_FakeRecognizerSF":
             return _FakeRecognizerSF()
 
-        def alignCrop(self, img: _FakeArray, face_box: list[float]) -> _FakeArray:
-            idx = 0
-            return _FakeArray(112, 112, tag=f"{img.tag}#{idx}")
+        def alignCrop(self, img: _FakeCvArray, face_box: list[float]) -> _FakeCvArray:
+            return _FakeCvArray(112, 112, tag=f"{img.tag}#0")
 
-        def feature(self, aligned: _FakeArray) -> list[list[float]]:
-            base_tag = aligned.tag.split("#")[0]
-            embs = embeddings_by_filename.get(base_tag, [[0.0, 0.0, 1.0]])
+        def feature(self, aligned: _FakeCvArray) -> list[list[float]]:
+            embs = embeddings_by_filename.get(aligned.tag.split("#")[0], [[0.0, 0.0, 1.0]])
             return [embs[0]]
 
         def match(self, feat1: Any, feat2: Any, *_args: Any) -> float:
             v1 = feat1[0] if isinstance(feat1[0], list) else feat1
             v2 = feat2[0] if isinstance(feat2[0], list) else feat2
-            dot = sum(float(a) * float(b) for a, b in zip(v1, v2))
+            dot = sum(float(a) * float(b) for a, b in zip(v1, v2, strict=False))
             n1 = sum(float(a) * float(a) for a in v1) ** 0.5 or 1.0
             n2 = sum(float(b) * float(b) for b in v2) ** 0.5 or 1.0
             return dot / (n1 * n2)
@@ -175,8 +170,8 @@ def _make_fake_cv2_sf(embeddings_by_filename: dict[str, list[list[float]]]) -> t
     mod.FaceDetectorYN = _FakeDetectorYN  # type: ignore[attr-defined]
     mod.FaceRecognizerSF = _FakeRecognizerSF  # type: ignore[attr-defined]
     mod.FR_COSINE = 0  # type: ignore[attr-defined]
-    mod.imread = lambda p, *_a, **_kw: _FakeArray(400, 400, tag=Path(str(p)).name)  # type: ignore[attr-defined]
-    mod.resize = lambda img, size, **_kw: _FakeArray(size[0], size[1], tag=getattr(img, "tag", ""))  # type: ignore[attr-defined]
+    mod.imread = lambda p, *_a, **_kw: _FakeCvArray(400, 400, tag=Path(str(p)).name)  # type: ignore[attr-defined]
+    mod.resize = lambda img, size, **_kw: _FakeCvArray(size[0], size[1], tag=getattr(img, "tag", ""))  # type: ignore[attr-defined]
     mod.imwrite = lambda path, _img, **_kw: bool(  # type: ignore[attr-defined]
         Path(path).write_bytes(_make_jpeg_bytes(b"facecrop", min_bytes=2048)) or True
     )
@@ -187,7 +182,7 @@ def test_mod23_01_face_discovery_endpoint_frequency_clustering_and_fallback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """POST /api/faces/discover groups faces by frequency, stores crops + JSON in <data_dir>/face_clusters/, and falls back safely without ONNX download."""
+    """POST /api/faces/discover groups faces by frequency and falls back safely without ONNX download."""
     from photo_organizer.config import OrganizerConfig
     from photo_organizer.db import init_db, open_connection
     from photo_organizer.main import _LocalAppCore, _make_stdlib_handler
@@ -268,9 +263,11 @@ def test_mod23_01_face_discovery_endpoint_frequency_clustering_and_fallback(
             mp.setattr(
                 urllib.request,
                 "urlopen",
-                lambda req, *a, **kw: orig_urlopen(req, *a, **kw)
-                if "127.0.0.1" in str(getattr(req, "full_url", req))
-                else (_ for _ in ()).throw(urllib.error.URLError("offline")),
+                lambda req, *a, **kw: (
+                    orig_urlopen(req, *a, **kw)
+                    if "127.0.0.1" in str(getattr(req, "full_url", req))
+                    else (_ for _ in ()).throw(urllib.error.URLError("offline"))
+                ),
             )
             st_disc, disc_data = _http_request("POST", base_url, "/api/faces/discover", json_body={"job_id": job_id})
             assert st_disc in (200, 202)
@@ -304,7 +301,9 @@ def test_mod23_01_face_discovery_endpoint_frequency_clustering_and_fallback(
         stored_records = _load_clusters_from_dir(face_clusters_dir)
         assert len(stored_records) >= 3
         stored_crops = [
-            p for p in face_clusters_dir.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+            p
+            for p in face_clusters_dir.iterdir()
+            if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
         ]
         assert len(stored_crops) >= 3
     finally:
@@ -462,13 +461,7 @@ def test_mod23_04_frequent_people_ui_controls_and_top25_grid() -> None:
     assert re.search(r"display\s*:\s*grid", css)
 
 
-def test_mod23_05_ai_naming_strict_whitelist_excludes_unnamed_ignored_and_anchor(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """AI naming, Optimizar Árbol, and Debate IA pass only confirmed non-ignored folder people (excluding Yo (ancla)) + 3 scene thumbs."""
-    from photo_organizer import ai_classifier
-
+def _seed_mod23_05_fixture(tmp_path: Path) -> tuple[Path, Path, Path, list[dict[str, Any]]]:
     data_dir = tmp_path / "data"
     people_dir = data_dir / "personas_referencia"
     people_dir.mkdir(parents=True, exist_ok=True)
@@ -491,11 +484,9 @@ def test_mod23_05_ai_naming_strict_whitelist_excludes_unnamed_ignored_and_anchor
 
     src_imgs = tmp_path / "folder_imgs"
     img_paths = [_make_jpeg_file(src_imgs / f"scene_{i}.jpg", tag=f"scene_{i}".encode("ascii")) for i in range(4)]
-
-    folder_name = "01_Recuerdos/2024/2024-08-10 - Iztacalco"
     summaries = [
         {
-            "folder": folder_name,
+            "folder": "01_Recuerdos/2024/2024-08-10 - Iztacalco",
             "count": 3,
             "media_ids": ["m1", "m2", "m3"],
             "start_date": "2024-08-10T20:00:00+00:00",
@@ -507,6 +498,18 @@ def test_mod23_05_ai_naming_strict_whitelist_excludes_unnamed_ignored_and_anchor
             "thumb_paths": [str(p) for p in img_paths],
         }
     ]
+    return data_dir, people_dir, face_dir, summaries
+
+
+def test_mod23_05_ai_naming_strict_whitelist_excludes_unnamed_ignored_and_anchor(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AI naming, Optimizar Árbol, and Debate IA pass only confirmed non-ignored folder people + 3 scene thumbs."""
+    from photo_organizer import ai_classifier
+
+    data_dir, people_dir, face_dir, summaries = _seed_mod23_05_fixture(tmp_path)
+    folder_name = summaries[0]["folder"]
 
     captured_prompts: list[str] = []
 
@@ -514,11 +517,37 @@ def test_mod23_05_ai_naming_strict_whitelist_excludes_unnamed_ignored_and_anchor
         prompt = cmd[-1]
         captured_prompts.append(prompt)
         if "Agente Curador" in prompt:
-            out = {"proposals": [{"folder": folder_name, "proposed_name": "01_Recuerdos/2024/2024-08-10 - Concierto con Mamá", "reason": "Mamá presente"}]}
+            out = {
+                "proposals": [
+                    {
+                        "folder": folder_name,
+                        "proposed_name": "01_Recuerdos/2024/2024-08-10 - Concierto con Mamá",
+                        "reason": "Mamá presente",
+                    }
+                ]
+            }
         elif "Agente Auditor" in prompt:
-            out = {"decisions": [{"folder": folder_name, "final_name": "01_Recuerdos/2024/2024-08-10 - Concierto con Mamá", "merge_with": None, "reason": "Aprobado"}]}
+            out = {
+                "decisions": [
+                    {
+                        "folder": folder_name,
+                        "final_name": "01_Recuerdos/2024/2024-08-10 - Concierto con Mamá",
+                        "merge_with": None,
+                        "reason": "Aprobado",
+                    }
+                ]
+            }
         else:
-            out = {"suggestions": [{"type": "rename", "before": folder_name, "after": "01_Recuerdos/2024/2024-08-10 - Concierto con Mamá", "reason": "Mamá presente"}]}
+            out = {
+                "suggestions": [
+                    {
+                        "type": "rename",
+                        "before": folder_name,
+                        "after": "01_Recuerdos/2024/2024-08-10 - Concierto con Mamá",
+                        "reason": "Mamá presente",
+                    }
+                ]
+            }
         return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(out, ensure_ascii=False), stderr="")
 
     shim = tmp_path / "agy.cmd"
@@ -539,9 +568,13 @@ def test_mod23_05_ai_naming_strict_whitelist_excludes_unnamed_ignored_and_anchor
         mp.setattr(shutil, "which", lambda b, **_kw: str(shim) if "agy" in str(b) else None)
         mp.setattr(subprocess, "run", fake_run)
 
-        ai_classifier.generate_tree_ai_suggestions(summaries, **_build_kwargs(ai_classifier.generate_tree_ai_suggestions))
+        ai_classifier.generate_tree_ai_suggestions(
+            summaries, **_build_kwargs(ai_classifier.generate_tree_ai_suggestions)
+        )
         ai_classifier.suggest_tree_optimizations(summaries, **_build_kwargs(ai_classifier.suggest_tree_optimizations))
-        ai_classifier.debate_folder_batch_with_agy(summaries, **_build_kwargs(ai_classifier.debate_folder_batch_with_agy))
+        ai_classifier.debate_folder_batch_with_agy(
+            summaries, **_build_kwargs(ai_classifier.debate_folder_batch_with_agy)
+        )
 
     assert len(captured_prompts) >= 3
     for prompt in captured_prompts:

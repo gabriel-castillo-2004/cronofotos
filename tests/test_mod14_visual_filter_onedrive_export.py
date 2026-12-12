@@ -43,14 +43,13 @@ def _make_jpeg_bytes(tag: bytes, min_bytes: int = 20000) -> bytes:
         payload = payload + (b"\xaa" * (min_bytes - len(payload)))
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
-def _http_json(method: str, base_url: str, path: str, payload: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+def _http_json(
+    method: str, base_url: str, path: str, payload: dict[str, Any] | None = None
+) -> tuple[int, dict[str, Any]]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if payload is not None else {}
     req = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
@@ -189,7 +188,10 @@ def test_mod14_02_no_split_on_midnight_merged_and_forbids_fixed_session_labels(
                 {
                     "type": "split",
                     "before": summaries[1]["folder"],
-                    "after": ["01_Recuerdos/2024/2024-08-12 - Sesión Mañana", "01_Recuerdos/2024/2024-08-12 - Sesión Tarde"],
+                    "after": [
+                        "01_Recuerdos/2024/2024-08-12 - Sesión Mañana",
+                        "01_Recuerdos/2024/2024-08-12 - Sesión Tarde",
+                    ],
                     "reason": "Etiquetas fijas prohibidas",
                 },
             ]
@@ -362,10 +364,7 @@ def test_mod14_06_export_summary_bytes_and_open_folder_restricted_to_dest(
         assert st_exp == 200
         assert res_exp["exported"] == 1
         exported_bytes = (
-            res_exp.get("exported_bytes")
-            or res_exp.get("total_bytes")
-            or res_exp.get("bytes_exported")
-            or 0
+            res_exp.get("exported_bytes") or res_exp.get("total_bytes") or res_exp.get("bytes_exported") or 0
         )
         assert int(exported_bytes) >= 22000
 

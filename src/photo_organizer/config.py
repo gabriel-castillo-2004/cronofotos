@@ -11,11 +11,7 @@ FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
 FILE_ATTRIBUTE_OFFLINE = 0x1000
 FILE_ATTRIBUTE_RECALL_ON_OPEN = 0x00040000
 FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS = 0x00400000
-CLOUD_ONLY_MASK = (
-    FILE_ATTRIBUTE_OFFLINE
-    | FILE_ATTRIBUTE_RECALL_ON_OPEN
-    | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
-)
+CLOUD_ONLY_MASK = FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
 
 IMAGE_EXTENSIONS: frozenset[str] = frozenset(
     {
@@ -219,3 +215,8 @@ class OrganizerConfig:
     def people_dir(self) -> Path:
         """Directory storing reference photos for key people recognition."""
         return self.data_dir / PEOPLE_DIR_NAME
+
+    @property
+    def static_dir(self) -> Path:
+        """Directory containing static web UI assets."""
+        return Path(__file__).resolve().parent / "static"

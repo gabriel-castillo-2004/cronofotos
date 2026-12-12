@@ -15,11 +15,7 @@ def build_json_index(folder: Path) -> dict[str, Path]:
     """Index all .json sidecars in a directory by exact filename."""
     if not folder.is_dir():
         return {}
-    return {
-        p.name: p
-        for p in sorted(folder.iterdir())
-        if p.is_file() and p.suffix.lower() == ".json"
-    }
+    return {p.name: p for p in sorted(folder.iterdir()) if p.is_file() and p.suffix.lower() == ".json"}
 
 
 def _read_sidecar_json(json_path: Path) -> dict[str, Any] | None:
@@ -38,9 +34,7 @@ def _extract_sidecar_fields(data: dict[str, Any]) -> dict[str, Any]:
         try:
             ts = int(taken["timestamp"])
             if ts > 0:
-                captured_at = datetime.fromtimestamp(ts, tz=timezone.utc).strftime(
-                    "%Y-%m-%dT%H:%M:%SZ"
-                )
+                captured_at = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         except (TypeError, ValueError, OSError):
             pass
 
@@ -67,6 +61,24 @@ def _extract_sidecar_fields(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _collect_sidecar_candidates(name: str, json_index: dict[str, Path]) -> list[Path]:
+    candidate_names = [
+        f"{name}.json",
+        f"{name}.supplemental-metadata.json",
+        f"{name}.supplemental-metadat.json",
+        f"{name[:TRUNCATE_LIMIT]}.json",
+    ]
+    if match := re.match(r"^(.*?)(\(\d+\))(\.[^.]+)$", name):
+        base, num, ext = match.groups()
+        candidate_names.extend([f"{base}{ext}{num}.json", f"{base}{num}{ext}.json"])
+
+    candidates: list[Path] = []
+    for cname in candidate_names:
+        if cname in json_index and json_index[cname] not in candidates:
+            candidates.append(json_index[cname])
+    return candidates
+
+
 def resolve_sidecar(
     media_path: Path,
     json_index: dict[str, Path] | None = None,
@@ -76,31 +88,7 @@ def resolve_sidecar(
         json_index = build_json_index(media_path.parent)
 
     name = media_path.name
-    candidates: list[Path] = []
-
-    # Pass 1: exact match (<filename>.json)
-    exact_name = f"{name}.json"
-    if exact_name in json_index:
-        candidates.append(json_index[exact_name])
-
-    # Pass 2: supplemental-metadata variants
-    for supp_tag in ("supplemental-metadata", "supplemental-metadat"):
-        supp_name = f"{name}.{supp_tag}.json"
-        if supp_name in json_index and json_index[supp_name] not in candidates:
-            candidates.append(json_index[supp_name])
-
-    # Pass 3: 46-char Takeout truncation
-    trunc_name = f"{name[:TRUNCATE_LIMIT]}.json"
-    if trunc_name in json_index and json_index[trunc_name] not in candidates:
-        candidates.append(json_index[trunc_name])
-
-    # Pass 4: '(N)' suffix alignment
-    match = re.match(r"^(.*?)(\(\d+\))(\.[^.]+)$", name)
-    if match:
-        base, num, ext = match.groups()
-        for variant in (f"{base}{ext}{num}.json", f"{base}{num}{ext}.json"):
-            if variant in json_index and json_index[variant] not in candidates:
-                candidates.append(json_index[variant])
+    candidates = _collect_sidecar_candidates(name, json_index)
 
     verified: list[tuple[Path, dict[str, Any]]] = []
     for cand in candidates:

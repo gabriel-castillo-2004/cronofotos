@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import http.server
-import io
 import json
 import re
 import shutil
@@ -43,10 +42,7 @@ def _make_jpeg_bytes(tag: bytes, min_bytes: int = 20000) -> bytes:
         payload = payload + (b"\xaa" * (min_bytes - len(payload)))
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
@@ -80,7 +76,9 @@ def _jpeg_max_dim(path: Path) -> int | None:
     return None
 
 
-def _http_json(method: str, base_url: str, path: str, payload: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+def _http_json(
+    method: str, base_url: str, path: str, payload: dict[str, Any] | None = None
+) -> tuple[int, dict[str, Any]]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if payload is not None else {}
     req = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
@@ -100,15 +98,12 @@ def test_mod15_01_generate_tree_ai_suggestions_multimodal_3_thumbs_and_prompt(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """generate_tree_ai_suggestions saves up to 3 <=320px thumbnails in a temp --add-dir and instructs agy to read them."""
+    """generate_tree_ai_suggestions saves <=3 <=320px thumbs in --add-dir and instructs agy to read them."""
     from photo_organizer import ai_classifier
 
     src_imgs = tmp_path / "src_imgs"
     src_imgs.mkdir()
-    img_paths = [
-        _make_jpeg_file(src_imgs / f"img_{i}.jpg", tag=f"img_{i}".encode("ascii"))
-        for i in range(5)
-    ]
+    img_paths = [_make_jpeg_file(src_imgs / f"img_{i}.jpg", tag=f"img_{i}".encode("ascii")) for i in range(5)]
 
     folder_name = "01_Recuerdos/2024/2024-08-10 - CDMX, MX"
     summaries = [
@@ -180,7 +175,7 @@ def test_mod15_02_agy_failure_and_invalid_output_expose_technical_reason(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """When agy fails or returns invalid JSON, a summarized technical reason is surfaced instead of hiding behind Fallback."""
+    """When agy fails or returns invalid JSON, a summarized technical reason is surfaced."""
     from photo_organizer import ai_classifier
 
     thumb_file = _make_jpeg_file(tmp_path / "sample.jpg", tag=b"sample")

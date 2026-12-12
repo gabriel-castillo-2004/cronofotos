@@ -7,12 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import http.server
-import io
 import json
 import os
 import queue
 import re
-import shutil
 import sqlite3
 import threading
 import time
@@ -21,7 +19,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -35,11 +33,7 @@ FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
 FILE_ATTRIBUTE_OFFLINE = 0x1000
 FILE_ATTRIBUTE_RECALL_ON_OPEN = 0x00040000
 FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS = 0x00400000
-CLOUD_ONLY_MASK = (
-    FILE_ATTRIBUTE_OFFLINE
-    | FILE_ATTRIBUTE_RECALL_ON_OPEN
-    | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
-)
+CLOUD_ONLY_MASK = FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
 
 
 def validate_source_dest_isolation(source: Path, dest: Path) -> None:
@@ -118,6 +112,24 @@ def _read_json_title(json_path: Path) -> str | None:
         return None
 
 
+def _collect_candidates(folder: Path, name: str, json_files: list[Path]) -> list[Path]:
+    names = [
+        f"{name}.json",
+        f"{name}.supplemental-metadata.json",
+        f"{name}.supplemental-metadat.json",
+        f"{name[:TRUNCATE_LIMIT]}.json",
+    ]
+    if m := re.match(r"^(.*?)(\(\d+\))(\.[^.]+)$", name):
+        base, num, ext = m.groups()
+        names.extend([f"{base}{ext}{num}.json", f"{base}{num}{ext}.json"])
+    candidates: list[Path] = []
+    for n in names:
+        cand = folder / n
+        if cand in json_files and cand not in candidates:
+            candidates.append(cand)
+    return candidates
+
+
 def resolve_takeout_sidecars(folder: Path) -> dict[str, dict[str, Any]]:
     """Multi-pass Takeout sidecar resolver verified by JSON 'title'."""
     json_files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".json")
@@ -126,43 +138,14 @@ def resolve_takeout_sidecars(folder: Path) -> dict[str, dict[str, Any]]:
     results: dict[str, dict[str, Any]] = {}
     for media in media_files:
         name = media.name
-        candidates: list[Path] = []
-
-        # Pass 1: exact match (<filename>.json)
-        exact = folder / f"{name}.json"
-        if exact in json_files:
-            candidates.append(exact)
-
-        # Pass 2: supplemental-metadata (<filename>.supplemental-metadata.json / truncated)
-        for supp_tag in ("supplemental-metadata", "supplemental-metadat"):
-            supp = folder / f"{name}.{supp_tag}.json"
-            if supp in json_files and supp not in candidates:
-                candidates.append(supp)
-
-        # Pass 3: 46-char truncated (<name[:46]>.json)
-        trunc_name = f"{name[:TRUNCATE_LIMIT]}.json"
-        trunc_path = folder / trunc_name
-        if trunc_path in json_files and trunc_path not in candidates:
-            candidates.append(trunc_path)
-
-        # Pass 4: '(N)' suffixed (e.g., photo(1).jpg -> photo.jpg(1).json or photo(1).jpg.json)
-        m = re.match(r"^(.*?)(\(\d+\))(\.[^.]+)$", name)
-        if m:
-            base, num, ext = m.groups()
-            for variant in (f"{base}{ext}{num}.json", f"{base}{num}{ext}.json"):
-                vp = folder / variant
-                if vp in json_files and vp not in candidates:
-                    candidates.append(vp)
-
-        # Verify candidates by JSON 'title'
+        candidates = _collect_candidates(folder, name, json_files)
         verified = [c for c in candidates if _read_json_title(c) == name]
         if len(verified) == 1:
             results[name] = {"sidecar": verified[0].name, "route": "matched"}
-        elif len(verified) > 1 or (len(candidates) > 0 and len(verified) == 0):
+        elif len(verified) > 1 or (candidates and not verified):
             results[name] = {"sidecar": None, "route": "_Revision_Manual"}
         else:
             results[name] = {"sidecar": None, "route": "unmatched"}
-
     return results
 
 
@@ -174,38 +157,26 @@ def test_at02_takeout_multipass_sidecar_resolver(tmp_path: Path) -> None:
 
     # 2. Supplemental metadata
     (tmp_path / "supp.jpg").write_bytes(b"img2")
-    (tmp_path / "supp.jpg.supplemental-metadata.json").write_text(
-        json.dumps({"title": "supp.jpg"}), encoding="utf-8"
-    )
+    (tmp_path / "supp.jpg.supplemental-metadata.json").write_text(json.dumps({"title": "supp.jpg"}), encoding="utf-8")
 
     # 3. 46-char truncated
     long_name = "a_very_long_google_takeout_media_filename_1234567890.jpg"
     assert len(long_name) > 46
     (tmp_path / long_name).write_bytes(b"img3")
-    (tmp_path / f"{long_name[:46]}.json").write_text(
-        json.dumps({"title": long_name}), encoding="utf-8"
-    )
+    (tmp_path / f"{long_name[:46]}.json").write_text(json.dumps({"title": long_name}), encoding="utf-8")
 
     # 4. '(N)' suffixed
     (tmp_path / "burst(1).jpg").write_bytes(b"img4")
-    (tmp_path / "burst.jpg(1).json").write_text(
-        json.dumps({"title": "burst(1).jpg"}), encoding="utf-8"
-    )
+    (tmp_path / "burst.jpg(1).json").write_text(json.dumps({"title": "burst(1).jpg"}), encoding="utf-8")
 
     # 5. Ambiguous pair (two matching title candidates -> _Revision_Manual)
     (tmp_path / "ambig(2).jpg").write_bytes(b"img5")
-    (tmp_path / "ambig(2).jpg.json").write_text(
-        json.dumps({"title": "ambig(2).jpg"}), encoding="utf-8"
-    )
-    (tmp_path / "ambig.jpg(2).json").write_text(
-        json.dumps({"title": "ambig(2).jpg"}), encoding="utf-8"
-    )
+    (tmp_path / "ambig(2).jpg.json").write_text(json.dumps({"title": "ambig(2).jpg"}), encoding="utf-8")
+    (tmp_path / "ambig.jpg(2).json").write_text(json.dumps({"title": "ambig(2).jpg"}), encoding="utf-8")
 
     # 6. Title mismatch -> _Revision_Manual
     (tmp_path / "mismatch.jpg").write_bytes(b"img6")
-    (tmp_path / "mismatch.jpg.json").write_text(
-        json.dumps({"title": "other_file.jpg"}), encoding="utf-8"
-    )
+    (tmp_path / "mismatch.jpg.json").write_text(json.dumps({"title": "other_file.jpg"}), encoding="utf-8")
 
     resolved = resolve_takeout_sidecars(tmp_path)
     assert resolved["exact.jpg"] == {"sidecar": "exact.jpg.json", "route": "matched"}
@@ -222,6 +193,7 @@ def test_at02_takeout_multipass_sidecar_resolver(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # AT-03: Deterministic collision numbering & SQLite UNIQUE constraint
 # ---------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class MediaRecord:
@@ -298,6 +270,7 @@ def test_at03_deterministic_collision_numbering_and_sqlite_unique(tmp_path: Path
 # AT-04: SingleWriterQueue with 17,000+ concurrent updates in SQLite WAL
 # ---------------------------------------------------------------------------
 
+
 class SingleWriterQueue:
     """Serializes all SQLite writes through a single dedicated writer thread in WAL mode."""
 
@@ -316,9 +289,7 @@ class SingleWriterQueue:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
             conn.execute("PRAGMA busy_timeout=5000")
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, status TEXT NOT NULL)"
-            )
+            conn.execute("CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, status TEXT NOT NULL)")
             conn.commit()
         finally:
             conn.close()
@@ -413,6 +384,7 @@ def test_at04_single_writer_queue_17000_updates_wal(tmp_path: Path) -> None:
 # AT-05: Thread-confined ExifTool '-stay_open' pool & graceful fallback
 # ---------------------------------------------------------------------------
 
+
 class _FakeStayOpenWorker:
     """Simulates a thread-confined `exiftool -stay_open True -@ -` process."""
 
@@ -492,6 +464,7 @@ def test_at05_thread_confined_exiftool_pool_and_fallback(tmp_path: Path) -> None
 # AT-06: Idempotent two-phase exporter & crash recovery
 # ---------------------------------------------------------------------------
 
+
 def _sha256_file(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -519,10 +492,7 @@ def run_two_phase_export(
         if existing.is_file() and existing.suffix != ".tmp" and "_Duplicados" not in existing.parts:
             seen_hashes[_sha256_file(existing)] = existing
 
-    media_files = sorted(
-        p for p in source_dir.rglob("*")
-        if p.is_file() and p.suffix.lower() not in {".json", ".txt"}
-    )
+    media_files = sorted(p for p in source_dir.rglob("*") if p.is_file() and p.suffix.lower() not in {".json", ".txt"})
 
     for idx, src in enumerate(media_files):
         digest = _sha256_file(src)
@@ -596,6 +566,7 @@ def test_at06_idempotent_two_phase_exporter_and_crash_recovery(tmp_path: Path) -
 # AT-07: Gemini classifier cache, rate limiter, circuit breaker, key masking
 # ---------------------------------------------------------------------------
 
+
 class TokenBucket:
     def __init__(self, capacity: int, refill_per_sec: float) -> None:
         self.capacity = float(capacity)
@@ -625,9 +596,7 @@ class GeminiClassifier:
 
         conn = sqlite3.connect(self.db_path)
         try:
-            conn.execute(
-                "CREATE TABLE IF NOT EXISTS ai_cache (sha256 TEXT PRIMARY KEY, label TEXT NOT NULL)"
-            )
+            conn.execute("CREATE TABLE IF NOT EXISTS ai_cache (sha256 TEXT PRIMARY KEY, label TEXT NOT NULL)")
             conn.commit()
         finally:
             conn.close()
@@ -704,6 +673,7 @@ def test_at07_gemini_classifier_cache_rate_limit_breaker_and_masking(tmp_path: P
 # AT-08: End-to-end FastAPI-style HTTP workflow
 # ---------------------------------------------------------------------------
 
+
 class _LRUThumbnailCache:
     def __init__(self, capacity: int = 2) -> None:
         self.capacity = capacity
@@ -734,94 +704,82 @@ class _AppState:
     thumbs: _LRUThumbnailCache = field(default_factory=lambda: _LRUThumbnailCache(capacity=3))
 
 
-def _make_handler(state: _AppState) -> type[http.server.BaseHTTPRequestHandler]:
-    class Handler(http.server.BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
-            return
+class _AcceptanceHandler(http.server.BaseHTTPRequestHandler):
+    _state: _AppState
 
-        def _send_json(self, code: int, body: dict[str, Any]) -> None:
-            raw = json.dumps(body).encode("utf-8")
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(raw)))
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+    def _send_json(self, code: int, body: dict[str, Any]) -> None:
+        raw = json.dumps(body).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _read_json(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0"))
+        return json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+
+    def do_POST(self) -> None:  # noqa: N802
+        state = self._state
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/scan/start":
+            state.status, state.items = "scanning", []
+            for idx, p in enumerate(sorted(state.source_dir.rglob("*"))):
+                if p.is_file() and p.suffix.lower() not in {".json", ".txt"}:
+                    folder = "Screenshots" if "screenshot" in p.name.lower() else "2024/05"
+                    state.items.append({"id": f"item-{idx}", "filename": p.name, "folder": folder, "path": p})
+            self._send_json(200, {"status": state.status, "count": len(state.items)})
+        elif parsed.path == "/api/scan/pause":
+            state.paused, state.status = True, "paused"
+            self._send_json(200, {"status": state.status})
+        elif parsed.path == "/api/scan/resume":
+            state.paused, state.status = False, "completed"
+            self._send_json(200, {"status": state.status})
+        elif parsed.path == "/api/tree/folders/merge":
+            body = self._read_json()
+            for item in state.items:
+                if item["folder"] == body["from"]:
+                    item["folder"] = body["to"]
+            self._send_json(200, {"merged": body["from"], "into": body["to"]})
+        elif parsed.path == "/api/export":
+            self._send_json(200, run_two_phase_export(state.source_dir, state.dest_dir))
+        else:
+            self._send_json(404, {"error": "not_found"})
+
+    def do_GET(self) -> None:  # noqa: N802
+        state = self._state
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/tree":
+            qs = urllib.parse.parse_qs(parsed.query)
+            page, page_size = int(qs.get("page", ["1"])[0]), int(qs.get("page_size", ["2"])[0])
+            start = (page - 1) * page_size
+            slice_items = [
+                {"id": it["id"], "filename": it["filename"], "folder": it["folder"]}
+                for it in state.items[start : start + page_size]
+            ]
+            self._send_json(200, {"page": page, "total": len(state.items), "items": slice_items})
+        elif parsed.path.startswith("/api/thumbnails/"):
+            opaque_id = parsed.path.rsplit("/", 1)[-1]
+            match = next((it for it in state.items if it["id"] == opaque_id), None)
+            if not match:
+                self._send_json(404, {"error": "not_found"})
+                return
+            thumb = state.thumbs.get_or_create(opaque_id, match["path"].read_bytes())
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(thumb)))
             self.end_headers()
-            self.wfile.write(raw)
+            self.wfile.write(thumb)
+        else:
+            self._send_json(404, {"error": "not_found"})
 
-        def _read_json(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0"))
-            if length == 0:
-                return {}
-            return json.loads(self.rfile.read(length).decode("utf-8"))
 
-        def do_POST(self) -> None:  # noqa: N802
-            parsed = urllib.parse.urlparse(self.path)
-            if parsed.path == "/api/scan/start":
-                state.status = "scanning"
-                state.items = []
-                for idx, p in enumerate(sorted(state.source_dir.rglob("*"))):
-                    if p.is_file() and p.suffix.lower() not in {".json", ".txt"}:
-                        folder = "Screenshots" if "screenshot" in p.name.lower() else "2024/05"
-                        state.items.append(
-                            {
-                                "id": f"item-{idx}",
-                                "filename": p.name,
-                                "folder": folder,
-                                "path": p,
-                            }
-                        )
-                self._send_json(200, {"status": state.status, "count": len(state.items)})
-            elif parsed.path == "/api/scan/pause":
-                state.paused = True
-                state.status = "paused"
-                self._send_json(200, {"status": state.status})
-            elif parsed.path == "/api/scan/resume":
-                state.paused = False
-                state.status = "completed"
-                self._send_json(200, {"status": state.status})
-            elif parsed.path == "/api/tree/folders/merge":
-                body = self._read_json()
-                src_folder = body["from"]
-                dst_folder = body["to"]
-                for item in state.items:
-                    if item["folder"] == src_folder:
-                        item["folder"] = dst_folder
-                self._send_json(200, {"merged": src_folder, "into": dst_folder})
-            elif parsed.path == "/api/export":
-                summary = run_two_phase_export(state.source_dir, state.dest_dir)
-                self._send_json(200, summary)
-            else:
-                self._send_json(404, {"error": "not_found"})
-
-        def do_GET(self) -> None:  # noqa: N802
-            parsed = urllib.parse.urlparse(self.path)
-            if parsed.path == "/api/tree":
-                qs = urllib.parse.parse_qs(parsed.query)
-                page = int(qs.get("page", ["1"])[0])
-                page_size = int(qs.get("page_size", ["2"])[0])
-                start = (page - 1) * page_size
-                end = start + page_size
-                slice_items = [
-                    {"id": it["id"], "filename": it["filename"], "folder": it["folder"]}
-                    for it in state.items[start:end]
-                ]
-                self._send_json(
-                    200,
-                    {"page": page, "total": len(state.items), "items": slice_items},
-                )
-            elif parsed.path.startswith("/api/thumbnails/"):
-                opaque_id = parsed.path.rsplit("/", 1)[-1]
-                match = next((it for it in state.items if it["id"] == opaque_id), None)
-                if not match:
-                    self._send_json(404, {"error": "not_found"})
-                    return
-                thumb = state.thumbs.get_or_create(opaque_id, match["path"].read_bytes())
-                self.send_response(200)
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(len(thumb)))
-                self.end_headers()
-                self.wfile.write(thumb)
-            else:
-                self._send_json(404, {"error": "not_found"})
+def _make_handler(state: _AppState) -> type[http.server.BaseHTTPRequestHandler]:
+    class Handler(_AcceptanceHandler):
+        _state = state
 
     return Handler
 

@@ -48,10 +48,7 @@ def _make_jpeg_bytes(tag: bytes = b"img", min_bytes: int = 20000) -> bytes:
         payload = payload + (b"\xaa" * (min_bytes - len(payload)))
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
@@ -86,9 +83,7 @@ def _http_request(
 def _encode_multipart(label: str, filename: str, file_bytes: bytes) -> tuple[bytes, str]:
     boundary = "----CronoFotosTestBoundary7e9a"
     parts = [
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="label"\r\n\r\n'
-        f"{label}\r\n".encode("utf-8"),
+        f'--{boundary}\r\nContent-Disposition: form-data; name="label"\r\n\r\n{label}\r\n'.encode("utf-8"),
         f"--{boundary}\r\n"
         f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
         f"Content-Type: image/jpeg\r\n\r\n".encode("utf-8"),
@@ -188,7 +183,9 @@ def test_mod16_01_people_gallery_endpoints_and_storage(tmp_path: Path) -> None:
 
         people_dir = data_dir / "personas_referencia"
         assert people_dir.exists() and people_dir.is_dir()
-        stored_files = [p for p in people_dir.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}]
+        stored_files = [
+            p for p in people_dir.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+        ]
         assert len(stored_files) == 1
 
         st_del, _ = _http_request("DELETE", base_url, f"/api/people/{person_id}")
@@ -197,7 +194,9 @@ def test_mod16_01_people_gallery_endpoints_and_storage(tmp_path: Path) -> None:
         st_after, data_after = _http_request("GET", base_url, "/api/people")
         assert st_after == 200
         assert _extract_people_list(data_after) == []
-        remaining_files = [p for p in people_dir.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}]
+        remaining_files = [
+            p for p in people_dir.iterdir() if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+        ]
         assert remaining_files == []
     finally:
         server.shutdown()
@@ -224,26 +223,25 @@ def test_mod16_03_face_extraction_prioritizes_largest_boxes_and_passes_add_dir(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Detected faces are sorted by bbox area desc (<=4 crops + <=3 scene thumbs) and personas_referencia is passed via --add-dir."""
+    """Detected faces are sorted by bbox area desc (<=4 crops + <=3 scene thumbs) with --add-dir."""
     from photo_organizer import ai_classifier
 
     src_imgs = tmp_path / "src_imgs"
-    img_paths = [
-        _make_jpeg_file(src_imgs / f"concert_{i}.jpg", tag=f"concert_{i}".encode("ascii"))
-        for i in range(4)
-    ]
+    img_paths = [_make_jpeg_file(src_imgs / f"concert_{i}.jpg", tag=f"concert_{i}".encode("ascii")) for i in range(4)]
     people_dir = tmp_path / "personas_referencia"
     _make_jpeg_file(people_dir / "mama.jpg", tag=b"mama_ref")
 
     # 6 faces: areas 400, 14400, 8100, 4900, 2500, 225 -> top 4 largest are >= 2500
-    fake_cv2 = _make_fake_cv2([
-        (10, 10, 20, 20),
-        (50, 50, 120, 120),
-        (200, 10, 90, 90),
-        (10, 150, 70, 70),
-        (150, 150, 50, 50),
-        (250, 250, 15, 15),
-    ])
+    fake_cv2 = _make_fake_cv2(
+        [
+            (10, 10, 20, 20),
+            (50, 50, 120, 120),
+            (200, 10, 90, 90),
+            (10, 150, 70, 70),
+            (150, 150, 50, 50),
+            (250, 250, 15, 15),
+        ]
+    )
 
     folder_name = "01_Recuerdos/2024/2024-08-10 - Iztacalco"
     summaries = [
@@ -311,7 +309,9 @@ def test_mod16_03_face_extraction_prioritizes_largest_boxes_and_passes_add_dir(
         for d in observed_add_dirs
     )
     assert len(res["suggestions"]) == 1
-    assert res["suggestions"][0]["after"] == "01_Recuerdos/2024/2024-08-10 - Concierto de Luis Miguel con Mamá (Iztacalco)"
+    assert (
+        res["suggestions"][0]["after"] == "01_Recuerdos/2024/2024-08-10 - Concierto de Luis Miguel con Mamá (Iztacalco)"
+    )
 
 
 def test_mod16_04_naming_without_faces_or_cv2_and_failure_reason(
@@ -322,10 +322,7 @@ def test_mod16_04_naming_without_faces_or_cv2_and_failure_reason(
     from photo_organizer import ai_classifier
 
     src_imgs = tmp_path / "no_faces"
-    img_paths = [
-        _make_jpeg_file(src_imgs / f"landscape_{i}.jpg", tag=f"land_{i}".encode("ascii"))
-        for i in range(4)
-    ]
+    img_paths = [_make_jpeg_file(src_imgs / f"landscape_{i}.jpg", tag=f"land_{i}".encode("ascii")) for i in range(4)]
     folder_name = "01_Recuerdos/2024/2024-09-15 - Montaña"
     summaries = [
         {

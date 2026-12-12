@@ -143,7 +143,7 @@ def test_mod22_04_preview_pane_hidden_by_default_and_closable_on_demand() -> Non
     )
     assert preview_aside_match is not None, "Expected .preview-pane aside in index.html"
     preview_open_tag = re.search(r"<aside\b[^>]*>", preview_aside_match.group(0)).group(0)
-    assert re.search(r'\bhidden\b', preview_open_tag), (
+    assert re.search(r"\bhidden\b", preview_open_tag), (
         ".preview-pane must be hidden by default when no item is selected"
     )
 
@@ -182,9 +182,7 @@ def test_mod22_05_clean_square_gallery_cards_without_folder_path() -> None:
     assert re.search(r"\.item-card\b[^}]*aspect-ratio\s*:\s*1\s*/\s*1", css, re.DOTALL), (
         ".item-card must use square aspect-ratio: 1 / 1"
     )
-    assert re.search(r"\.item-card\b[^}]*border-radius\s*:", css, re.DOTALL), (
-        ".item-card must have rounded borders"
-    )
+    assert re.search(r"\.item-card\b[^}]*border-radius\s*:", css, re.DOTALL), ".item-card must have rounded borders"
 
     # 1-line filename footer
     item_name_match = re.search(r"\.item-name\s*\{([^}]*)\}", css, re.DOTALL)

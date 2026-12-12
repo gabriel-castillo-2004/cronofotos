@@ -112,10 +112,46 @@ def test_tree_rename_merge_split_and_recluster_preserve_manual(tmp_path: Path) -
             (job_id, str(tmp_path / "src"), str(tmp_path / "dst")),
         )
         rows = [
-            ("i1", "/src/IMG_1.JPG", ".jpg", 1500000, "s1", "2024-08-01T10:00:00", "01_Recuerdos/2024/2024-08", "a.jpg"),
-            ("i2", "/src/IMG_2.JPG", ".jpg", 1500000, "s2", "2024-08-02T11:00:00", "01_Recuerdos/2024/2024-08", "b.jpg"),
-            ("i3", "/src/IMG_3.JPG", ".jpg", 1500000, "s3", "2024-09-01T10:00:00", "01_Recuerdos/2024/2024-09", "c.jpg"),
-            ("i4", "/src/Screenshot_1.png", ".png", 300000, "s4", "2024-09-02T10:00:00", "01_Recuerdos/2024/2024-09", "d.png"),
+            (
+                "i1",
+                "/src/IMG_1.JPG",
+                ".jpg",
+                1500000,
+                "s1",
+                "2024-08-01T10:00:00",
+                "01_Recuerdos/2024/2024-08",
+                "a.jpg",
+            ),
+            (
+                "i2",
+                "/src/IMG_2.JPG",
+                ".jpg",
+                1500000,
+                "s2",
+                "2024-08-02T11:00:00",
+                "01_Recuerdos/2024/2024-08",
+                "b.jpg",
+            ),
+            (
+                "i3",
+                "/src/IMG_3.JPG",
+                ".jpg",
+                1500000,
+                "s3",
+                "2024-09-01T10:00:00",
+                "01_Recuerdos/2024/2024-09",
+                "c.jpg",
+            ),
+            (
+                "i4",
+                "/src/Screenshot_1.png",
+                ".png",
+                300000,
+                "s4",
+                "2024-09-02T10:00:00",
+                "01_Recuerdos/2024/2024-09",
+                "d.png",
+            ),
         ]
         meta_cam = json.dumps({"Make": "Canon", "Model": "R6"})
         for iid, sp, ext, sz, sha, cap, tf, fn in rows:
@@ -140,7 +176,11 @@ def test_tree_rename_merge_split_and_recluster_preserve_manual(tmp_path: Path) -
         st, r_ren = _post_json(
             base_url,
             "/api/tree/rename",
-            {"job_id": job_id, "old_folder": "01_Recuerdos/2024/2024-08", "new_folder": "01_Recuerdos/2024/Viaje_Agosto"},
+            {
+                "job_id": job_id,
+                "old_folder": "01_Recuerdos/2024/2024-08",
+                "new_folder": "01_Recuerdos/2024/Viaje_Agosto",
+            },
         )
         assert st == 200
         assert r_ren["updated"] == 2
@@ -187,7 +227,9 @@ def test_tree_rename_merge_split_and_recluster_preserve_manual(tmp_path: Path) -
         server.server_close()
 
     conn2 = open_connection(db_path)
-    folders = {r["id"]: r["target_folder"] for r in conn2.execute("SELECT id, target_folder FROM media_items").fetchall()}
+    folders = {
+        r["id"]: r["target_folder"] for r in conn2.execute("SELECT id, target_folder FROM media_items").fetchall()
+    }
     conn2.close()
     assert folders["i1"] == "01_Recuerdos/2024/Viaje_Agosto_Unido"
     assert folders["i2"] == "01_Recuerdos/2024/Viaje_Agosto_Unido"

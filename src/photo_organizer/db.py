@@ -126,9 +126,7 @@ def init_db(db_path: Path) -> None:
         conn.executescript(SCHEMA_SQL)
         cols = {r[1] for r in conn.execute("PRAGMA table_info(media_items)").fetchall()}
         if "is_manual_folder" not in cols:
-            conn.execute(
-                "ALTER TABLE media_items ADD COLUMN is_manual_folder INTEGER NOT NULL DEFAULT 0"
-            )
+            conn.execute("ALTER TABLE media_items ADD COLUMN is_manual_folder INTEGER NOT NULL DEFAULT 0")
         conn.commit()
     finally:
         conn.close()
@@ -224,9 +222,53 @@ def _format_stamp(captured_at: str | None) -> str:
         return "0000-00-00_00-00-00"
 
 
+def _read_duration_sec(row: Any, json_mod: Any) -> float | None:
+    if not row["metadata_json"]:
+        return None
+    try:
+        dur = json_mod.loads(row["metadata_json"]).get("duration_sec")
+        return float(dur) if isinstance(dur, (int, float)) else None
+    except Exception:
+        return None
+
+
+def _assign_stamp_filenames(
+    stamp: str, group: list[Any], video_exts: frozenset[str], json_mod: Any
+) -> list[tuple[str, str]]:
+    images = [r for r in group if str(r["ext"]).lower() not in video_exts]
+    short_videos: list[Any] = []
+    other_videos: list[Any] = []
+    for r in group:
+        if str(r["ext"]).lower() not in video_exts:
+            continue
+        dur = _read_duration_sec(r, json_mod)
+        if dur is not None and dur <= 3.0:
+            short_videos.append(r)
+        else:
+            other_videos.append(r)
+
+    updates: list[tuple[str, str]] = []
+    counter = 0
+    paired: set[str] = set()
+    sv_queue = list(short_videos)
+    for img in images:
+        counter += 1
+        updates.append((f"{stamp}_{counter:03d}{img['ext']}", img["id"]))
+        if sv_queue:
+            vid = sv_queue.pop(0)
+            paired.add(vid["id"])
+            updates.append((f"{stamp}_{counter:03d}{vid['ext']}", vid["id"]))
+    for vid in sv_queue + other_videos:
+        if vid["id"] not in paired:
+            counter += 1
+            updates.append((f"{stamp}_{counter:03d}{vid['ext']}", vid["id"]))
+    return updates
+
+
 def recompute_filenames(conn: sqlite3.Connection, job_id: str, folder: str) -> int:
     """Deterministically recompute 'AAAA-MM-DD_HH-MM-SS_###.ext' within a folder."""
     import json as _json
+
     from photo_organizer.config import VIDEO_EXTENSIONS
 
     rows = conn.execute(
@@ -246,38 +288,7 @@ def recompute_filenames(conn: sqlite3.Connection, job_id: str, folder: str) -> i
 
     updates: list[tuple[str, str]] = []
     for stamp, group in by_stamp.items():
-        images = [r for r in group if str(r["ext"]).lower() not in VIDEO_EXTENSIONS]
-        short_videos = []
-        other_videos = []
-        for r in group:
-            if str(r["ext"]).lower() not in VIDEO_EXTENSIONS:
-                continue
-            dur = None
-            if r["metadata_json"]:
-                try:
-                    dur = _json.loads(r["metadata_json"]).get("duration_sec")
-                except Exception:
-                    dur = None
-            if isinstance(dur, (int, float)) and dur <= 3.0:
-                short_videos.append(r)
-            else:
-                other_videos.append(r)
-
-        counter = 0
-        paired: set[str] = set()
-        sv_queue = list(short_videos)
-        for img in images:
-            counter += 1
-            updates.append((f"{stamp}_{counter:03d}{img['ext']}", img["id"]))
-            if sv_queue:
-                vid = sv_queue.pop(0)
-                paired.add(vid["id"])
-                updates.append((f"{stamp}_{counter:03d}{vid['ext']}", vid["id"]))
-        for vid in sv_queue + other_videos:
-            if vid["id"] in paired:
-                continue
-            counter += 1
-            updates.append((f"{stamp}_{counter:03d}{vid['ext']}", vid["id"]))
+        updates.extend(_assign_stamp_filenames(stamp, group, VIDEO_EXTENSIONS, _json))
 
     # Phase 1: move to temporary unique names to avoid transient UNIQUE collisions
     for idx, (_new_name, item_id) in enumerate(updates):

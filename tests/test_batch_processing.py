@@ -32,10 +32,7 @@ def _make_jpeg(path: Path, color: tuple[int, int, int], size: tuple[int, int] = 
     payload = bytes([color[0] % 256, color[1] % 256, color[2] % 256]) * (size[0] % 13 + 4)
     data = (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
     path.write_bytes(data)
 
@@ -75,9 +72,7 @@ def test_mod10_01_frontend_batch_controls_and_progress_panel() -> None:
         assert re.search(rf"<option[^>]*value=[\"']{opt}[\"'][^>]*>", html), (
             f"Missing batch size option {opt} in index.html"
         )
-    assert re.search(r"<option[^>]*value=[\"']100[\"'][^>]*selected", html) or (
-        "100" in js
-    )
+    assert re.search(r"<option[^>]*value=[\"']100[\"'][^>]*selected", html) or ("100" in js)
 
     # Top controls: test-mode (single batch) checkbox (single source of truth after MOD-12)
     assert "Modo prueba (100 archivos)" in html or "Probar solo 1 lote" in html
@@ -95,6 +90,7 @@ def test_mod10_01_frontend_batch_controls_and_progress_panel() -> None:
 def test_mod10_02_global_scan_batches_and_solo_primer_lote(tmp_path: Path) -> None:
     """Global read-only scan deduplicates globally, splits into batches, and respects solo_primer_lote."""
     import time
+
     from photo_organizer.config import OrganizerConfig
     from photo_organizer.main import _LocalAppCore
 
@@ -160,9 +156,7 @@ def test_mod10_03_export_batches_solo_primer_lote_and_resume_without_repeat(tmp_
     core = _LocalAppCore(cfg)
 
     # Run full scan first (default batch_size=100, or explicit 50)
-    job_id = asyncio.run(
-        core.orchestrator.run_job(src_dir, dest_dir)
-    )
+    job_id = asyncio.run(core.orchestrator.run_job(src_dir, dest_dir))
 
     # Export only Lote 1 (batch_size=50, solo_primer_lote=True)
     sig = inspect.signature(core.export_tree)

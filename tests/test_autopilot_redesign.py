@@ -48,10 +48,7 @@ def _make_jpeg_bytes(tag: bytes) -> bytes:
     payload = tag + b"\x00\x01\x02\x03"
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
@@ -204,7 +201,11 @@ def test_mod11_03_incremental_dedup_cronofotos_index(tmp_path: Path) -> None:
 
     # Only new_photo_1 should be exported as a new memory; dup_of_existing must be skipped/deduped
     assert res_1["exported"] <= 2
-    memories_after_1 = list((dest_dir / "01_Recuerdos").rglob("*.jpg")) if (dest_dir / "01_Recuerdos").exists() else list(dest_dir.rglob("*.jpg"))
+    memories_after_1 = (
+        list((dest_dir / "01_Recuerdos").rglob("*.jpg"))
+        if (dest_dir / "01_Recuerdos").exists()
+        else list(dest_dir.rglob("*.jpg"))
+    )
     # existing.jpg + new_photo_1 (not duplicated)
     assert len([p for p in memories_after_1 if "_Duplicados" not in p.parts]) == 2
 
@@ -220,9 +221,7 @@ def test_mod11_03_incremental_dedup_cronofotos_index(tmp_path: Path) -> None:
     res_2 = run_two_phase_export(cfg.db_path, job_2, dest_dir, media_svc)
 
     # old_mixed must be skipped/omitted automatically; only new_photo_2 is newly archived
-    memories_after_2 = [
-        p for p in dest_dir.rglob("*.jpg") if "_Duplicados" not in p.parts
-    ]
+    memories_after_2 = [p for p in dest_dir.rglob("*.jpg") if "_Duplicados" not in p.parts]
     assert len(memories_after_2) == 3
     assert res_2["exported"] <= 2
 

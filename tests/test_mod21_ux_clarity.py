@@ -32,22 +32,16 @@ def test_mod21_01_export_button_disabled_initially_and_green_when_ready() -> Non
     assert export_btn_match is not None, "Expected #btn-export button in index.html"
     export_tag = export_btn_match.group(0)
 
-    assert re.search(r"\bdisabled\b", export_tag), (
-        "#btn-export must be disabled initially when no scanned items exist"
-    )
+    assert re.search(r"\bdisabled\b", export_tag), "#btn-export must be disabled initially when no scanned items exist"
     class_match = re.search(r'\bclass=["\']([^"\']*)["\']', export_tag)
     export_classes = class_match.group(1).split() if class_match else []
-    assert "primary" not in export_classes, (
-        "#btn-export must not use .primary blue styling at startup"
-    )
+    assert "primary" not in export_classes, "#btn-export must not use .primary blue styling at startup"
 
     start_btn_match = re.search(r"<button\b[^>]*\bid=[\"']btn-start[\"'][^>]*>", html)
     assert start_btn_match is not None, "Expected #btn-start button in index.html"
     start_class_match = re.search(r'\bclass=["\']([^"\']*)["\']', start_btn_match.group(0))
     start_classes = start_class_match.group(1).split() if start_class_match else []
-    assert "primary" in start_classes, (
-        "#btn-start (Organizar Automáticamente) must remain the primary blue button"
-    )
+    assert "primary" in start_classes, "#btn-start (Organizar Automáticamente) must remain the primary blue button"
 
     assert re.search(r"#16a34a\b", css, re.IGNORECASE), (
         "styles.css must style the ready export button in green (#16a34a)"

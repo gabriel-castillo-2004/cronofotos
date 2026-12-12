@@ -60,10 +60,7 @@ def _make_jpeg_bytes(tag: bytes, min_bytes: int = 20000) -> bytes:
         payload = payload + (b"\xaa" * (min_bytes - len(payload)))
     return (
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-        b"\xff\xfe"
-        + len(payload + b"\x00\x00").to_bytes(2, "big")
-        + payload
-        + b"\xff\xd9"
+        b"\xff\xfe" + len(payload + b"\x00\x00").to_bytes(2, "big") + payload + b"\xff\xd9"
     )
 
 
