@@ -21,15 +21,26 @@ def _atomic_write_text(path: Path, content: str) -> None:
     os.replace(tmp, path)
 
 
-def _load_folder_descriptions(conn: Any) -> dict[str, str]:
+def _load_folder_descriptions(conn: Any) -> dict[str, dict[str, Any]]:
     exists = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='folder_descriptions'"
     ).fetchone()
     if not exists:
         return {}
     try:
-        rows = conn.execute("SELECT folder, description FROM folder_descriptions").fetchall()
-        return {str(r["folder"]): str(r["description"]) for r in rows if r["description"]}
+        rows = conn.execute("SELECT folder_path, title, summary, keywords_json FROM folder_descriptions").fetchall()
+        out: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            try:
+                kws = json.loads(r["keywords_json"] or "[]")
+            except json.JSONDecodeError:
+                kws = []
+            out[str(r["folder_path"])] = {
+                "title": str(r["title"] or ""),
+                "summary": str(r["summary"] or ""),
+                "keywords": [str(k).strip() for k in kws if str(k).strip()] if isinstance(kws, list) else [],
+            }
+        return out
     except Exception:
         return {}
 
@@ -55,7 +66,7 @@ def _extract_tags_from_meta(raw_meta: str | None) -> list[str]:
 
 def _build_folder_entries(
     rows: list[Any],
-    descriptions: dict[str, str],
+    descriptions: dict[str, dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, int]]:
     by_folder: dict[str, dict[str, Any]] = {}
     totals = {"photos": 0, "videos": 0, "bytes": 0}
@@ -95,9 +106,10 @@ def _build_folder_entries(
         raw = by_folder[tf]
         dates = sorted(raw["dates"])
         locs = sorted(raw["locations"])
-        tags = sorted(raw["tags"])
+        fd = descriptions.get(tf) or {}
+        tags = sorted(raw["tags"] | set(fd.get("keywords") or []))
         start_d, end_d = (dates[0], dates[-1]) if dates else (None, None)
-        desc = descriptions.get(tf) or (
+        desc = fd.get("summary") or (
             f"Carpeta {tf.split('/')[-1]} ({raw['photos_count']} fotos, {raw['videos_count']} videos"
             + (f", en {', '.join(locs)}" if locs else "")
             + ")."

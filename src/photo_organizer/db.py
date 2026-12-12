@@ -125,6 +125,14 @@ CREATE TABLE IF NOT EXISTS tree_snapshots (
     mapping_json TEXT NOT NULL DEFAULT '[]',
     FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS folder_descriptions (
+    folder_path TEXT PRIMARY KEY,
+    title TEXT,
+    summary TEXT,
+    keywords_json TEXT NOT NULL DEFAULT '[]',
+    updated_at TEXT NOT NULL
+);
 """
 
 

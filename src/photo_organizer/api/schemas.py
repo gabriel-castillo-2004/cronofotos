@@ -178,3 +178,8 @@ class TreeCleanNamesRequest(BaseModel):
 class TreeSnapshotCreateRequest(BaseModel):
     job_id: str
     name: str
+
+
+class AIEnrichCatalogRequest(BaseModel):
+    job_id: str | None = None
+    preserve_manual: bool = True

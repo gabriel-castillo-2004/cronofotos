@@ -257,6 +257,17 @@ export function bindSettingsAndAiEvents(onTreeMutated) {
       showToast(err.message, "error");
     }
   });
+  el("btn-ai-enrich")?.addEventListener("click", async () => {
+    if (!state.jobId) return showToast("Primero organiza una carpeta.", "error");
+    showToast("Enriqueciendo catálogo con IA...", "info");
+    try {
+      const res = await api.enrichAiCatalog(state.jobId, true);
+      showToast(`Catálogo enriquecido (${res.enriched_folders || 0} carpetas).`, "ok");
+      await onTreeMutated();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
   el("btn-ai-debate")?.addEventListener("click", () => runDebateFlow(false, onTreeMutated));
   el("btn-ai-debate-resume")?.addEventListener("click", () => runDebateFlow(true, onTreeMutated));
   el("btn-ai-cancel-run")?.addEventListener("click", () => api.cancelAi().catch(() => {}));

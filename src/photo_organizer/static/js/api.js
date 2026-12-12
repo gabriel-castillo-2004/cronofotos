@@ -83,6 +83,8 @@ export const fetchAiSuggestions = (jobId) => postJson("/api/tree/ai-suggestions"
 export const applyAiSuggestions = (jobId, suggestions) =>
   postJson("/api/tree/apply-suggestions", { job_id: jobId, suggestions });
 export const regenerateAiNames = (jobId) => postJson("/api/ai/regenerate", { job_id: jobId });
+export const enrichAiCatalog = (jobId, preserveManual = true) =>
+  postJson("/api/ai/enrich-catalog", { job_id: jobId, preserve_manual: preserveManual });
 export const cancelAi = () => postJson("/api/ai/cancel");
 
 export const fetchPeople = () => requestJson("/api/people");

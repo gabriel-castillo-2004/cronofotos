@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from photo_organizer.api.schemas import (
     AIClassifyRequest,
     AIDebateRequest,
+    AIEnrichCatalogRequest,
     AIRegenerateRequest,
     AITreeApplyRequest,
     AITreeSuggestionsRequest,
@@ -56,3 +57,11 @@ def register_ai_routes(app: FastAPI, core: _LocalAppCore) -> None:
     @app.post("/api/ai/cancel")
     async def ai_cancel() -> dict[str, Any]:
         return core.cancel_ai()
+
+    @app.post("/api/ai/enrich-catalog")
+    async def ai_enrich_catalog(payload: AIEnrichCatalogRequest | None = None) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            core.enrich_catalog,
+            payload.job_id if payload else None,
+            preserve_manual=payload.preserve_manual if payload else True,
+        )

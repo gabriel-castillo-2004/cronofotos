@@ -158,6 +158,9 @@ def _handle_post_api(core: _LocalAppCore, path: str, body: dict[str, Any]) -> An
         ),
         "/api/ai/regenerate": lambda: core.regenerate_ai_names(body["job_id"]),
         "/api/ai/cancel": lambda: core.cancel_ai(),
+        "/api/ai/enrich-catalog": lambda: core.enrich_catalog(
+            body.get("job_id"), preserve_manual=bool(body.get("preserve_manual", True))
+        ),
         "/api/faces/discover": lambda: core.start_face_discovery(body.get("job_id")),
         "/api/export": lambda: core.export_tree(
             body["job_id"],

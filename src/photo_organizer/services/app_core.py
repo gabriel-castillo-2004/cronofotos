@@ -15,6 +15,7 @@ from photo_organizer.config import (
 )
 from photo_organizer.db import init_db
 from photo_organizer.services.ai_apply_service import apply_ai_tree_suggestions
+from photo_organizer.services.ai_catalog_enricher import enrich_job_catalog_and_folders
 from photo_organizer.services.ai_orchestration_service import (
     get_ai_tree_suggestions,
     regenerate_ai_names,
@@ -134,28 +135,13 @@ class _LocalAppCore:
         return job_id or self.state["active_job_id"] or self.orchestrator.current_snapshot.job_id
 
     def get_tree(
-        self,
-        job_id: str | None = None,
-        folder: str | None = None,
-        page: int = 1,
-        page_size: int = 50,
-        q: str | None = None,
-        tags: str | None = None,
-        date_from: str | None = None,
-        date_to: str | None = None,
-        orientation: str | None = None,
+        self, job_id: str | None = None, folder: str | None = None, page: int = 1, page_size: int = 50,
+        q: str | None = None, tags: str | None = None, date_from: str | None = None,
+        date_to: str | None = None, orientation: str | None = None,
     ) -> dict[str, Any]:
         return query_tree(
-            self.cfg.db_path,
-            self._active_jid(job_id),
-            folder=folder,
-            page=page,
-            page_size=page_size,
-            q=q,
-            tags=tags,
-            date_from=date_from,
-            date_to=date_to,
-            orientation=orientation,
+            self.cfg.db_path, self._active_jid(job_id), folder=folder, page=page, page_size=page_size,
+            q=q, tags=tags, date_from=date_from, date_to=date_to, orientation=orientation,
         )
 
     def list_smart_albums(self, job_id: str | None = None) -> dict[str, Any]:
@@ -182,21 +168,12 @@ class _LocalAppCore:
         return run_split_folder(self.cfg.db_path, job_id, folder, mode=mode, gps_distance_km=gps_distance_km)
 
     def recluster_tree(
-        self,
-        job_id: str,
-        *,
-        time_gap_hours: float = 24.0,
-        gps_distance_km: float = 25.0,
-        separate_captures: bool = True,
-        preserve_manual: bool = True,
+        self, job_id: str, *, time_gap_hours: float = 24.0, gps_distance_km: float = 25.0,
+        separate_captures: bool = True, preserve_manual: bool = True,
     ) -> dict[str, Any]:
         return run_recluster_tree(
-            self.cfg.db_path,
-            job_id,
-            time_gap_hours=time_gap_hours,
-            gps_distance_km=gps_distance_km,
-            separate_captures=separate_captures,
-            preserve_manual=preserve_manual,
+            self.cfg.db_path, job_id, time_gap_hours=time_gap_hours, gps_distance_km=gps_distance_km,
+            separate_captures=separate_captures, preserve_manual=preserve_manual,
         )
 
     def create_folder(self, job_id: str, folder: str) -> dict[str, Any]:
@@ -350,19 +327,24 @@ class _LocalAppCore:
     def restore_snapshot(self, snapshot_id: str) -> dict[str, Any]:
         return restore_tree_snapshot(self.cfg.db_path, snapshot_id)
 
+    def enrich_catalog(self, job_id: str | None = None, *, preserve_manual: bool = True) -> dict[str, Any]:
+        jid = self._active_jid(job_id)
+        if not jid:
+            raise ApiError(404, "No hay un trabajo activo para enriquecer")
+        return enrich_job_catalog_and_folders(
+            self.cfg.db_path, self.thumbs, jid,
+            cli_cmd=self.state.get("antigravity_cli") or "agy",
+            model=self.state.get("model") or DEFAULT_AGY_MODEL,
+            people_dir=self.cfg.people_dir, preserve_manual=preserve_manual,
+        )
+
     def import_tree_plan(
-        self,
-        job_id: str | None = None,
-        plan: dict[str, Any] | None = None,
-        plan_path: str | None = None,
+        self, job_id: str | None = None, plan: dict[str, Any] | None = None, plan_path: str | None = None,
     ) -> dict[str, Any]:
         return import_tree_plan_file(self.cfg.db_path, job_id, plan, plan_path)
 
     def refine_tree(
-        self,
-        job_id: str | None = None,
-        dest_dir: str | None = None,
-        plan: dict[str, Any] | None = None,
-        plan_path: str | None = None,
+        self, job_id: str | None = None, dest_dir: str | None = None,
+        plan: dict[str, Any] | None = None, plan_path: str | None = None,
     ) -> dict[str, Any]:
         return refine_tree_dirs(self.cfg.db_path, job_id, dest_dir, plan, plan_path)
