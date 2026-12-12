@@ -318,33 +318,96 @@ progress#progress-bar { width: 100%; height: 6px; border-radius: 999px; overflow
 /* Fullscreen Swipe curation */
 .swipe-modal {
   max-width: 100vw; width: 100vw; height: 100dvh; max-height: 100dvh;
-  margin: 0; border: none; border-radius: 0; padding: 0.75rem 1rem;
+  margin: 0; border: none; border-radius: 0; padding: 0;
+  background: #0b1120; color: #f8fafc; overflow: hidden;
 }
-.swipe-shell { display: grid; grid-template-rows: auto 1fr auto; gap: 0.65rem; height: 100%; }
-.swipe-header, .swipe-title-row, .swipe-header-controls {
-  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;
+.swipe-shell {
+  display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+  padding: 0 0.75rem 0.75rem; gap: 0.5rem;
 }
+.swipe-header {
+  height: 52px; flex: 0 0 52px;
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.swipe-stats-group, .swipe-header-actions {
+  display: flex; align-items: center; gap: 0.45rem; flex-wrap: nowrap; min-width: 0;
+}
+.swipe-progress-pill {
+  padding: 0.25rem 0.6rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
+  background: rgba(255, 255, 255, 0.09); white-space: nowrap;
+}
+.swipe-stat-badge {
+  padding: 0.22rem 0.5rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap;
+}
+.swipe-stat-keep { background: rgba(22, 163, 74, 0.22); color: #4ade80; }
+.swipe-stat-discard { background: rgba(220, 38, 38, 0.22); color: #f87171; }
+.swipe-filters-wrap { position: relative; }
+.swipe-filters-popover {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+  min-width: 260px; max-width: 90vw; padding: 0.75rem; border-radius: 12px;
+  background: #111827; border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); display: grid; gap: 0.65rem;
+}
+.swipe-filters-popover select { width: 100%; }
+.swipe-keep-toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 0.84rem; cursor: pointer; white-space: nowrap;
+}
+.swipe-apply-btn.has-pending {
+  background: #d97706; color: #fff; border-color: #f59e0b; font-weight: 700;
+}
+.swipe-close-btn { padding: 0.35rem 0.6rem; }
 .swipe-stage {
-  display: flex; align-items: center; justify-content: center;
-  overflow: hidden; position: relative; min-height: 0;
+  flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; position: relative;
 }
 .swipe-card {
-  position: relative; display: flex; align-items: center; justify-content: center;
-  max-width: 100%; max-height: 100%; width: min(760px, 94vw); height: 100%;
-  background: var(--bg); border: 1px solid var(--border); border-radius: 14px;
+  position: relative; width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  background: #020617; border-radius: 12px; overflow: hidden;
   touch-action: none; user-select: none; transition: transform 0.18s ease;
 }
 .swipe-card.is-dragging { transition: none; cursor: grabbing; }
-.swipe-media { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 12px; pointer-events: none; }
+.swipe-media { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.swipe-audio-btn {
+  position: absolute; top: 0.75rem; right: 0.75rem; z-index: 15;
+  width: 40px; height: 40px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.75); color: #fff; font-size: 1.05rem; cursor: pointer;
+}
+.swipe-meta-overlay {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
+  padding: 1.5rem 0.9rem 0.65rem;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.78));
+  color: #e2e8f0; font-size: 0.78rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
 .swipe-pill {
-  position: absolute; top: 1rem; padding: 0.35rem 0.75rem; border-radius: 999px;
-  font-weight: 700; font-size: 0.9rem; opacity: 0; transition: opacity 0.12s ease; pointer-events: none;
+  position: absolute; top: 1rem; z-index: 15; padding: 0.45rem 0.95rem; border-radius: 999px;
+  font-weight: 800; font-size: 1rem; letter-spacing: 0.04em;
+  opacity: 0; transition: opacity 0.12s ease; pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 .swipe-pill.visible { opacity: 1; }
-.swipe-pill-discard { left: 1rem; background: #dc2626; color: #fff; }
-.swipe-pill-keep { right: 1rem; background: #16a34a; color: #fff; }
-.swipe-footer { display: grid; gap: 0.5rem; justify-items: center; text-align: center; }
-.swipe-btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; justify-content: center; }
+.swipe-pill-discard { left: 1rem; background: #dc2626; color: #fff; border: 2px solid #fca5a5; }
+.swipe-pill-keep { right: 1rem; background: #16a34a; color: #fff; border: 2px solid #86efac; }
+.swipe-footer { flex: 0 0 auto; padding: 0.25rem 0; }
+.swipe-btn-row { display: flex; justify-content: center; align-items: center; gap: 16px; flex-wrap: nowrap; }
+.swipe-dock-btn {
+  border: none; font-weight: 700; font-size: 0.92rem; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+  color: #fff; transition: transform 0.1s ease, opacity 0.15s ease;
+}
+.swipe-dock-btn:active { transform: scale(0.96); }
+.swipe-dock-discard { min-width: 118px; height: 52px; padding: 0 1rem; border-radius: 999px; background: #dc2626; }
+.swipe-dock-undo { width: 48px; height: 48px; border-radius: 999px; background: #334155; }
+.swipe-dock-keep { min-width: 128px; height: 52px; padding: 0 1.1rem; border-radius: 999px; background: #16a34a; }
+@media (hover: none) and (pointer: coarse) {
+  .kbd-hint { display: none; }
+}
+@media (min-width: 900px) {
+  .swipe-card { max-width: 960px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.12); }
+}
 .quarantine-list { max-height: 48vh; overflow-y: auto; display: grid; gap: 0.4rem; }
 .quarantine-row {
   display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;

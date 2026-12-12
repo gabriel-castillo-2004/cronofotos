@@ -31,14 +31,17 @@ function preloadNextImages() {
 
 function updateSwipeCounter() {
   const counter = el("swipe-counter");
+  const keptEl = el("swipe-kept-count");
+  const discardEl = el("swipe-discard-count");
   const applyBtn = el("btn-swipe-apply");
   const cur = swipeItems.length ? Math.min(swipeIndex + 1, swipeItems.length) : 0;
-  if (counter) {
-    counter.textContent = `${cur} / ${swipeTotal} · Conservadas: ${keptCount} · Descartadas: ${pendingQuarantineCount}`;
-  }
+  if (counter) counter.textContent = `${cur} / ${swipeTotal}`;
+  if (keptEl) keptEl.textContent = String(keptCount);
+  if (discardEl) discardEl.textContent = String(pendingQuarantineCount);
   if (applyBtn) {
-    applyBtn.textContent = `Mover a cuarentena (${pendingQuarantineCount})`;
+    applyBtn.textContent = `Cuarentena (${pendingQuarantineCount})`;
     applyBtn.disabled = pendingQuarantineCount === 0;
+    applyBtn.classList.toggle("has-pending", pendingQuarantineCount > 0);
   }
 }
 
@@ -57,11 +60,13 @@ function renderSwipeCard() {
   updateSwipeCounter();
   const img = el("swipe-img");
   const video = el("swipe-video");
+  const audioBtn = el("btn-swipe-audio");
   const meta = el("swipe-meta");
   const empty = el("swipe-empty");
 
   if (!swipeItems.length || swipeIndex >= swipeItems.length) {
     if (img) img.classList.add("hidden");
+    if (audioBtn) audioBtn.classList.add("hidden");
     if (video) {
       video.pause();
       video.removeAttribute("src");
@@ -79,8 +84,13 @@ function renderSwipeCard() {
       video.src = `/api/media/${encodeURIComponent(item.id)}/file`;
       video.classList.remove("hidden");
       video.play().catch(() => {});
+      if (audioBtn) {
+        audioBtn.textContent = video.muted ? "🔇" : "🔊";
+        audioBtn.classList.remove("hidden");
+      }
     }
   } else {
+    if (audioBtn) audioBtn.classList.add("hidden");
     if (video) {
       video.pause();
       video.removeAttribute("src");
@@ -235,9 +245,27 @@ export function bindSwipeEvents(refreshCallback) {
   });
   el("btn-swipe-close")?.addEventListener("click", () => {
     el("swipe-video")?.pause();
+    el("swipe-filters-popover")?.classList.add("hidden");
     modal?.close();
   });
-  el("swipe-scope-select")?.addEventListener("change", () => loadSwipePage(1, false, false));
+  const filterBtn = el("btn-swipe-filters");
+  const filterPop = el("swipe-filters-popover");
+  filterBtn?.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const isHidden = filterPop?.classList.toggle("hidden");
+    filterBtn.setAttribute("aria-expanded", String(!isHidden));
+  });
+  el("btn-swipe-audio")?.addEventListener("click", () => {
+    const video = el("swipe-video");
+    const audioBtn = el("btn-swipe-audio");
+    if (!video || !audioBtn) return;
+    video.muted = !video.muted;
+    audioBtn.textContent = video.muted ? "🔇" : "🔊";
+  });
+  el("swipe-scope-select")?.addEventListener("change", () => {
+    filterPop?.classList.add("hidden");
+    loadSwipePage(1, false, false);
+  });
   el("swipe-include-kept")?.addEventListener("change", () => loadSwipePage(1, false, true));
   el("btn-swipe-discard")?.addEventListener("click", () => decideSwipe("discard"));
   el("btn-swipe-keep")?.addEventListener("click", () => decideSwipe("keep"));
