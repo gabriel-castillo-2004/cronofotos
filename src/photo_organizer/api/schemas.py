@@ -187,6 +187,17 @@ class AIEnrichCatalogRequest(BaseModel):
 
 class CurateApplyRequest(BaseModel):
     discard_ids: list[str] = Field(default_factory=list)
+    quarantine_ids: list[str | int] = Field(default_factory=list)
+    job_id: str | None = None
+
+
+class CurateDecisionRequest(BaseModel):
+    item_id: str | int
+    decision: str
+
+
+class CurateUndoRequest(BaseModel):
+    folder: str | None = None
     job_id: str | None = None
 
 

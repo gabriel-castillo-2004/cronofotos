@@ -1,4 +1,4 @@
-/** Fullscreen Tinder-style Swipe curation mode for desktop keyboard and mobile touch. */
+/** Fullscreen Tinder-style Swipe curation mode with real-time SQLite persistence. */
 
 import * as api from "./api.js";
 import { bindQuarantineModal } from "./quarantine_view.js";
@@ -11,8 +11,7 @@ let swipeTotal = 0;
 let swipePage = 1;
 let swipeIndex = 0;
 let keptCount = 0;
-let discardIds = [];
-let historyStack = [];
+let pendingQuarantineCount = 0;
 let loadingMore = false;
 let onSwipeMutated = async () => {};
 
@@ -35,11 +34,11 @@ function updateSwipeCounter() {
   const applyBtn = el("btn-swipe-apply");
   const cur = swipeItems.length ? Math.min(swipeIndex + 1, swipeItems.length) : 0;
   if (counter) {
-    counter.textContent = `${cur} / ${swipeTotal} · Conservadas: ${keptCount} · Descartadas: ${discardIds.length}`;
+    counter.textContent = `${cur} / ${swipeTotal} · Conservadas: ${keptCount} · Descartadas: ${pendingQuarantineCount}`;
   }
   if (applyBtn) {
-    applyBtn.textContent = `Mover a cuarentena (${discardIds.length})`;
-    applyBtn.disabled = discardIds.length === 0;
+    applyBtn.textContent = `Mover a cuarentena (${pendingQuarantineCount})`;
+    applyBtn.disabled = pendingQuarantineCount === 0;
   }
 }
 
@@ -69,7 +68,7 @@ function renderSwipeCard() {
       video.classList.add("hidden");
     }
     if (empty) empty.classList.remove("hidden");
-    if (meta) meta.textContent = swipeItems.length ? "Fin del lote actual." : "Sin elementos en este alcance.";
+    if (meta) meta.textContent = swipeItems.length ? "Fin del lote actual." : "Sin elementos pendientes en este alcance.";
     return;
   }
   if (empty) empty.classList.add("hidden");
@@ -99,39 +98,7 @@ function renderSwipeCard() {
   }
   preloadNextImages();
   if (swipeIndex >= swipeItems.length - 10 && swipeItems.length < swipeTotal) {
-    loadSwipePage(swipePage + 1, true);
-  }
-}
-
-async function loadSwipePage(page = 1, append = false, refreshScopes = false) {
-  if (loadingMore) return;
-  loadingMore = true;
-  const scope = refreshScopes ? "__ALL__" : (el("swipe-scope-select")?.value || "__ALL__");
-  try {
-    const data = await api.fetchCurateQueue({
-      job_id: state.jobId,
-      folder: scope === "__ALL__" ? undefined : scope,
-      page,
-      page_size: 200,
-    });
-    if (data.job_id && !state.jobId) state.jobId = data.job_id;
-    if (refreshScopes && Array.isArray(data.folders)) {
-      populateScopeOptions(data.folders);
-    }
-    const rows = data.items || [];
-    swipeTotal = Number(data.total_items || rows.length);
-    swipePage = page;
-    swipeItems = append ? [...swipeItems, ...rows] : rows;
-    if (!append) {
-      swipeIndex = 0;
-      keptCount = 0;
-      historyStack = [];
-    }
-    renderSwipeCard();
-  } catch (err) {
-    showToast(err.message, "error");
-  } finally {
-    loadingMore = false;
+    loadSwipePage(swipePage + 1, true, false);
   }
 }
 
@@ -152,29 +119,78 @@ function populateScopeOptions(folders = state.folders) {
   }
 }
 
+async function loadSwipePage(page = 1, append = false, refreshScopes = false) {
+  if (loadingMore) return;
+  loadingMore = true;
+  const scope = refreshScopes ? (el("swipe-scope-select")?.value || "__ALL__") : (el("swipe-scope-select")?.value || "__ALL__");
+  const includeKept = Boolean(el("swipe-include-kept")?.checked);
+  try {
+    const data = await api.fetchCurateQueue({
+      job_id: state.jobId,
+      folder: scope === "__ALL__" ? undefined : scope,
+      page,
+      page_size: 200,
+      include_kept: includeKept ? "true" : "false",
+    });
+    if (data.job_id && !state.jobId) state.jobId = data.job_id;
+    if (refreshScopes && Array.isArray(data.folders)) {
+      populateScopeOptions(data.folders);
+    }
+    const rows = data.items || [];
+    swipeTotal = Number(data.total_items || rows.length);
+    pendingQuarantineCount = Number(data.pending_quarantine_count || 0);
+    keptCount = Number(data.kept_count || 0);
+    swipePage = page;
+    swipeItems = append ? [...swipeItems, ...rows] : rows;
+    if (!append) swipeIndex = 0;
+    renderSwipeCard();
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    loadingMore = false;
+  }
+}
+
 function decideSwipe(action) {
   if (swipeIndex >= swipeItems.length) return;
   const item = swipeItems[swipeIndex];
-  if (action === "discard") {
-    if (!discardIds.includes(item.id)) discardIds.push(item.id);
+  const decision = action === "discard" ? "PENDING_QUARANTINE" : "KEEP";
+  if (decision === "PENDING_QUARANTINE") {
+    pendingQuarantineCount += 1;
   } else {
     keptCount += 1;
   }
-  historyStack.push({ index: swipeIndex, action, itemId: item.id });
   swipeIndex += 1;
   renderSwipeCard();
+  api.recordCurateDecision({ item_id: item.id, decision }).catch((err) => showToast(err.message, "error"));
 }
 
-function undoSwipe() {
-  const last = historyStack.pop();
-  if (!last) return;
-  if (last.action === "discard") {
-    discardIds = discardIds.filter((id) => id !== last.itemId);
-  } else {
-    keptCount = Math.max(0, keptCount - 1);
+async function undoSwipe() {
+  const scope = el("swipe-scope-select")?.value || "__ALL__";
+  try {
+    const res = await api.undoCurateDecision({
+      folder: scope === "__ALL__" ? null : scope,
+      job_id: state.jobId,
+    });
+    if (!res.restored || !res.item) {
+      showToast("No hay decisiones previas para deshacer.", "info");
+      return;
+    }
+    if (res.previous_status === "PENDING_QUARANTINE") {
+      pendingQuarantineCount = Math.max(0, pendingQuarantineCount - 1);
+    } else if (res.previous_status === "KEEP") {
+      keptCount = Math.max(0, keptCount - 1);
+    }
+    swipeItems = swipeItems.filter((it) => it.id !== res.item.id);
+    swipeItems.splice(swipeIndex, 0, res.item);
+    swipeTotal += 1;
+    renderSwipeCard();
+    if (res.previous_status === "QUARANTINED") {
+      await onSwipeMutated();
+    }
+  } catch (err) {
+    showToast(err.message, "error");
   }
-  swipeIndex = last.index;
-  renderSwipeCard();
 }
 
 function bindTouchGestures() {
@@ -214,7 +230,6 @@ export function bindSwipeEvents(refreshCallback) {
   onSwipeMutated = refreshCallback;
   const modal = el("swipe-modal");
   el("btn-open-swipe")?.addEventListener("click", async () => {
-    discardIds = [];
     modal?.showModal();
     await loadSwipePage(1, false, true);
   });
@@ -222,19 +237,20 @@ export function bindSwipeEvents(refreshCallback) {
     el("swipe-video")?.pause();
     modal?.close();
   });
-  el("swipe-scope-select")?.addEventListener("change", () => loadSwipePage(1, false));
+  el("swipe-scope-select")?.addEventListener("change", () => loadSwipePage(1, false, false));
+  el("swipe-include-kept")?.addEventListener("change", () => loadSwipePage(1, false, true));
   el("btn-swipe-discard")?.addEventListener("click", () => decideSwipe("discard"));
   el("btn-swipe-keep")?.addEventListener("click", () => decideSwipe("keep"));
   el("btn-swipe-undo")?.addEventListener("click", undoSwipe);
   el("btn-swipe-apply")?.addEventListener("click", async () => {
-    if (!discardIds.length) return;
+    if (pendingQuarantineCount <= 0) return;
     try {
-      const res = await api.applySwipeCuration({ discard_ids: discardIds, job_id: state.jobId });
+      const res = await api.applySwipeCuration({ quarantine_ids: [], job_id: state.jobId });
       pushActivity(`Cuarentena Swipe: ${res.quarantined_count} movidas, ${res.deleted_mirror_files} quitadas de Drive.`);
       showToast(`Movidas a cuarentena: ${res.quarantined_count} (${res.moved_files} archivos movidos).`, "ok");
-      discardIds = [];
+      pendingQuarantineCount = 0;
       await onSwipeMutated();
-      await loadSwipePage(1, false);
+      await loadSwipePage(1, false, true);
     } catch (err) {
       showToast(err.message, "error");
     }

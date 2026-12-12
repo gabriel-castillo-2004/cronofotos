@@ -13,6 +13,8 @@ from photo_organizer.api.multipart import parse_multipart_form as _parse_multipa
 from photo_organizer.api.schemas import (
     BatchClassifyRequest,
     CurateApplyRequest,
+    CurateDecisionRequest,
+    CurateUndoRequest,
     FaceClusterUpdateRequest,
     FaceDiscoverRequest,
     QuarantineRestoreRequest,
@@ -23,8 +25,10 @@ from photo_organizer.services.curate_service import (
     empty_quarantine,
     get_curate_queue,
     list_quarantined_items,
+    record_curate_decision,
     resolve_media_file_path,
     restore_quarantined_items,
+    undo_last_curation,
 )
 from photo_organizer.services.smart_albums_service import ApiError
 
@@ -104,6 +108,7 @@ def _register_curate_routes(app: FastAPI, core: _LocalAppCore) -> None:
         job_id: str | None = None,
         page: int = 1,
         page_size: int = 200,
+        include_kept: bool = False,
     ) -> dict[str, Any]:
         return await asyncio.to_thread(
             get_curate_queue,
@@ -113,15 +118,39 @@ def _register_curate_routes(app: FastAPI, core: _LocalAppCore) -> None:
             job_id=job_id,
             page=page,
             page_size=page_size,
+            include_kept=include_kept,
+        )
+
+    @app.post("/api/curate/decision")
+    async def curate_decision_route(payload: CurateDecisionRequest) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(
+                record_curate_decision,
+                core.cfg.db_path,
+                str(payload.item_id),
+                payload.decision,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/curate/undo")
+    async def curate_undo_route(payload: CurateUndoRequest | None = None) -> dict[str, Any]:
+        return await asyncio.to_thread(
+            undo_last_curation,
+            core.cfg.db_path,
+            core.cfg,
+            folder=payload.folder if payload else None,
+            job_id=payload.job_id if payload else None,
         )
 
     @app.post("/api/curate/apply")
     async def curate_apply_route(payload: CurateApplyRequest) -> dict[str, Any]:
+        ids = [str(i) for i in (payload.quarantine_ids or payload.discard_ids)]
         return await asyncio.to_thread(
             apply_swipe_curation,
             core.cfg.db_path,
             core.cfg,
-            payload.discard_ids,
+            ids,
             payload.job_id,
         )
 

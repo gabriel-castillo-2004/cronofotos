@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS media_items (
         CHECK (export_state IN (
             'PENDING_EXPORT', 'COPIED', 'METADATA_EMBEDDED', 'VERIFIED', 'EXPORTED', 'FAILED', 'EXCLUDED', 'QUARANTINED'
         )),
+    curation_status TEXT NOT NULL DEFAULT 'UNREVIEWED',
+    reviewed_at TEXT,
     route_reason TEXT,
     FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
     UNIQUE(job_id, target_folder, target_filename)
@@ -156,6 +158,10 @@ def init_db(db_path: Path) -> None:
         cols = {r[1] for r in conn.execute("PRAGMA table_info(media_items)").fetchall()}
         if "is_manual_folder" not in cols:
             conn.execute("ALTER TABLE media_items ADD COLUMN is_manual_folder INTEGER NOT NULL DEFAULT 0")
+        if "curation_status" not in cols:
+            conn.execute("ALTER TABLE media_items ADD COLUMN curation_status TEXT NOT NULL DEFAULT 'UNREVIEWED'")
+        if "reviewed_at" not in cols:
+            conn.execute("ALTER TABLE media_items ADD COLUMN reviewed_at TEXT")
         ddl_row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='media_items'").fetchone()
         if ddl_row and (
             "'EXCLUDED'" not in str(ddl_row[0])
@@ -168,6 +174,10 @@ def init_db(db_path: Path) -> None:
             conn.execute("INSERT INTO media_items SELECT * FROM _media_items_old")
             conn.execute("DROP TABLE _media_items_old")
             conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute(
+            "UPDATE media_items SET curation_status = 'QUARANTINED' "
+            "WHERE export_state = 'QUARANTINED' AND curation_status = 'UNREVIEWED'"
+        )
         conn.commit()
     finally:
         conn.close()

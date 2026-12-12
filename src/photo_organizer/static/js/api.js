@@ -106,6 +106,8 @@ export function fetchCurateQueue(params = {}) {
   return requestJson(`/api/curate/queue?${qs.toString()}`);
 }
 export const applySwipeCuration = (payload) => postJson("/api/curate/apply", payload);
+export const recordCurateDecision = (payload) => postJson("/api/curate/decision", payload);
+export const undoCurateDecision = (payload = {}) => postJson("/api/curate/undo", payload);
 export const fetchQuarantine = (jobId = null) =>
   requestJson(jobId ? `/api/curate/quarantine?job_id=${encodeURIComponent(jobId)}` : "/api/curate/quarantine");
 export const restoreQuarantine = (payload) => postJson("/api/curate/quarantine/restore", payload);

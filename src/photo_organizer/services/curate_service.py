@@ -1,50 +1,37 @@
-"""Swipe curation service: quarantine discarded media, restore, empty, and refresh catalogs."""
+"""Swipe curation service: real-time decisions, undo, queue, and quarantine apply."""
 
 from __future__ import annotations
 
 import os
-import shutil
+import sqlite3
 from pathlib import Path
 from typing import Any
 
 from photo_organizer.config import OrganizerConfig, normalize_win_path
 from photo_organizer.db import open_connection
-from photo_organizer.services.catalog_service import _normalize_exported_folder, generate_master_catalog
+from photo_organizer.services.catalog_service import _normalize_exported_folder
+from photo_organizer.services.quarantine_service import (
+    active_export_dirs,
+    empty_quarantine,
+    list_quarantined_items,
+    move_file,
+    refresh_active_catalogs,
+    resolve_media_file_path,
+    restore_file_from_quarantine,
+    restore_quarantined_items,
+    safe_rel_media_path,
+)
 
-
-def _active_export_dirs(cfg: OrganizerConfig) -> list[Path]:
-    """Return distinct configured export and optional Drive mirror directories."""
-    roots: list[Path] = []
-    seen: set[str] = set()
-    for candidate in (cfg.export_dir, cfg.drive_mirror_dir):
-        if candidate is None:
-            continue
-        norm_key = os.path.normcase(str(normalize_win_path(candidate)))
-        if norm_key not in seen:
-            seen.add(norm_key)
-            roots.append(candidate)
-    return roots
-
-
-def _safe_rel_media_path(target_folder: str | None, target_filename: str | None) -> Path | None:
-    """Build a relative exported path without allowing directory traversal."""
-    folder = _normalize_exported_folder(str(target_folder or ""))
-    filename = Path(str(target_filename or "")).name
-    if not folder or not filename:
-        return None
-    rel = Path(folder) / filename
-    if ".." in rel.parts:
-        return None
-    return rel
-
-
-def _move_file(src: Path, dst: Path) -> bool:
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        shutil.move(str(src), str(dst))
-        return True
-    except OSError:
-        return False
+__all__ = [
+    "apply_swipe_curation",
+    "empty_quarantine",
+    "get_curate_queue",
+    "list_quarantined_items",
+    "record_curate_decision",
+    "resolve_media_file_path",
+    "restore_quarantined_items",
+    "undo_last_curation",
+]
 
 
 def _quarantine_one_item(cfg: OrganizerConfig, rel: Path) -> tuple[int, int]:
@@ -62,7 +49,7 @@ def _quarantine_one_item(cfg: OrganizerConfig, rel: Path) -> tuple[int, int]:
     mirror_src = (mirror_dir / rel) if (mirror_dir is not None and not same_mirror) else None
 
     if exp_src.is_file():
-        if _move_file(exp_src, q_dst):
+        if move_file(exp_src, q_dst):
             moved += 1
         if mirror_src is not None and mirror_src.is_file():
             try:
@@ -70,18 +57,97 @@ def _quarantine_one_item(cfg: OrganizerConfig, rel: Path) -> tuple[int, int]:
                 deleted_mirror += 1
             except OSError:
                 pass
-    elif mirror_src is not None and mirror_src.is_file() and _move_file(mirror_src, q_dst):
+    elif mirror_src is not None and mirror_src.is_file() and move_file(mirror_src, q_dst):
         moved += 1
     return moved, deleted_mirror
 
 
-def _refresh_active_catalogs(db_path: Path, roots: list[Path]) -> list[str]:
-    updated: list[str] = []
-    for root in roots:
-        if root.exists():
-            generate_master_catalog(db_path, root)
-            updated.append(str(root))
-    return updated
+def _backup_db_to_mirror(db_path: Path, cfg: OrganizerConfig) -> str | None:
+    mirror = cfg.drive_mirror_dir
+    if mirror is None or not mirror.exists():
+        return None
+    backup_dir = mirror / "_respaldo_db"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    dst_db = backup_dir / "organizer.db"
+    src_conn = sqlite3.connect(db_path)
+    dst_conn = sqlite3.connect(dst_db)
+    try:
+        with dst_conn:
+            src_conn.backup(dst_conn)
+    finally:
+        dst_conn.close()
+        src_conn.close()
+    return str(dst_db)
+
+
+def record_curate_decision(db_path: Path, item_id: str, decision: str) -> dict[str, Any]:
+    """Persist a Swipe decision ('KEEP' or 'PENDING_QUARANTINE') immediately in SQLite."""
+    norm_dec = decision.strip().upper()
+    if norm_dec not in {"KEEP", "PENDING_QUARANTINE"}:
+        raise ValueError("decision must be KEEP or PENDING_QUARANTINE")
+    conn = open_connection(db_path)
+    try:
+        cur = conn.execute(
+            "UPDATE media_items SET curation_status = ?, reviewed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') "
+            "WHERE id = ?",
+            (norm_dec, str(item_id).strip()),
+        )
+        conn.commit()
+        updated = cur.rowcount
+    finally:
+        conn.close()
+    return {"updated": updated, "item_id": str(item_id), "curation_status": norm_dec}
+
+
+def undo_last_curation(
+    db_path: Path,
+    cfg: OrganizerConfig,
+    *,
+    folder: str | None = None,
+    job_id: str | None = None,
+) -> dict[str, Any]:
+    """Revert the most recently reviewed item back to UNREVIEWED (restoring from quarantine if needed)."""
+    where = "reviewed_at IS NOT NULL AND curation_status IN ('KEEP', 'PENDING_QUARANTINE', 'QUARANTINED')"
+    params: list[Any] = []
+    if job_id:
+        where += " AND job_id = ?"
+        params.append(job_id)
+    if folder and folder != "__ALL__":
+        where += " AND (target_folder = ? OR REPLACE(target_folder, '01_Recuerdos/', '') = ?)"
+        params.extend([folder, _normalize_exported_folder(folder)])
+
+    conn = open_connection(db_path)
+    try:
+        row = conn.execute(
+            f"SELECT id, target_folder, target_filename, ext, captured_at, export_state, "
+            f"size_bytes, curation_status FROM media_items WHERE {where} "
+            "ORDER BY reviewed_at DESC, rowid DESC LIMIT 1",
+            params,
+        ).fetchone()
+        if row is None:
+            return {"restored": False, "item": None}
+
+        prev_status = str(row["curation_status"])
+        conn.execute(
+            "UPDATE media_items SET export_state = CASE WHEN export_state = 'QUARANTINED' THEN 'EXPORTED' "
+            "ELSE export_state END, curation_status = 'UNREVIEWED', reviewed_at = NULL WHERE id = ?",
+            (row["id"],),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    if prev_status == "QUARANTINED":
+        rel = safe_rel_media_path(row["target_folder"], row["target_filename"])
+        roots = active_export_dirs(cfg)
+        if rel is not None:
+            restore_file_from_quarantine(cfg, roots, rel)
+        refresh_active_catalogs(db_path, roots)
+
+    item_dict = dict(row)
+    item_dict["curation_status"] = "UNREVIEWED"
+    item_dict["export_state"] = "EXPORTED" if prev_status == "QUARANTINED" else item_dict["export_state"]
+    return {"restored": True, "previous_status": prev_status, "item": item_dict}
 
 
 def apply_swipe_curation(
@@ -90,25 +156,34 @@ def apply_swipe_curation(
     discard_ids: list[str],
     job_id: str | None = None,
 ) -> dict[str, Any]:
-    """Move discarded items to quarantine_dir, clean Drive mirror, mark QUARANTINED, and refresh catalogs."""
+    """Move discarded or PENDING_QUARANTINE items to quarantine_dir, clean mirror, refresh catalogs & backup DB."""
     unique_ids = list(dict.fromkeys(str(i).strip() for i in discard_ids if str(i).strip()))
-    if not unique_ids:
-        return {"quarantined_count": 0, "moved_files": 0, "deleted_mirror_files": 0, "catalogs_updated": []}
-
-    placeholders = ",".join("?" for _ in unique_ids)
-    params: list[Any] = list(unique_ids)
-    job_clause = " AND job_id = ?" if job_id else ""
-    if job_id:
-        params.append(job_id)
-
     conn = open_connection(db_path)
     try:
+        if not unique_ids:
+            q_sql = "SELECT id FROM media_items WHERE curation_status = 'PENDING_QUARANTINE'"
+            q_params: list[Any] = []
+            if job_id:
+                q_sql += " AND job_id = ?"
+                q_params.append(job_id)
+            unique_ids = [str(r["id"]) for r in conn.execute(q_sql, q_params).fetchall()]
+
+        if not unique_ids:
+            return {"quarantined_count": 0, "moved_files": 0, "deleted_mirror_files": 0, "catalogs_updated": []}
+
+        placeholders = ",".join("?" for _ in unique_ids)
+        params: list[Any] = list(unique_ids)
+        job_clause = " AND job_id = ?" if job_id else ""
+        if job_id:
+            params.append(job_id)
+
         rows = conn.execute(
             f"SELECT id, target_folder, target_filename FROM media_items WHERE id IN ({placeholders}){job_clause}",
             params,
         ).fetchall()
         conn.execute(
-            f"UPDATE media_items SET export_state = 'QUARANTINED', is_duplicate = 0 "
+            f"UPDATE media_items SET export_state = 'QUARANTINED', curation_status = 'QUARANTINED', "
+            f"is_duplicate = 0, reviewed_at = COALESCE(reviewed_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) "
             f"WHERE id IN ({placeholders}){job_clause}",
             params,
         )
@@ -119,145 +194,21 @@ def apply_swipe_curation(
     moved_files = 0
     deleted_mirror = 0
     for r in rows:
-        rel = _safe_rel_media_path(r["target_folder"], r["target_filename"])
+        rel = safe_rel_media_path(r["target_folder"], r["target_filename"])
         if rel is not None:
             m, d = _quarantine_one_item(cfg, rel)
             moved_files += m
             deleted_mirror += d
 
-    catalogs_updated = _refresh_active_catalogs(db_path, _active_export_dirs(cfg))
+    catalogs_updated = refresh_active_catalogs(db_path, active_export_dirs(cfg))
+    db_backup = _backup_db_to_mirror(db_path, cfg)
     return {
         "quarantined_count": len(rows),
         "moved_files": moved_files,
         "deleted_mirror_files": deleted_mirror,
         "catalogs_updated": catalogs_updated,
+        "db_backup": db_backup,
     }
-
-
-def list_quarantined_items(db_path: Path, job_id: str | None = None) -> dict[str, Any]:
-    """List items currently in QUARANTINED state."""
-    conn = open_connection(db_path)
-    try:
-        sql = (
-            "SELECT id, target_folder, target_filename, ext, captured_at, size_bytes "
-            "FROM media_items WHERE export_state = 'QUARANTINED'"
-        )
-        params: tuple[Any, ...] = ()
-        if job_id:
-            sql += " AND job_id = ?"
-            params = (job_id,)
-        sql += " ORDER BY COALESCE(captured_at, '') DESC, target_filename ASC"
-        rows = [dict(r) for r in conn.execute(sql, params).fetchall()]
-    finally:
-        conn.close()
-    return {"items": rows, "total": len(rows)}
-
-
-def restore_quarantined_items(
-    db_path: Path,
-    cfg: OrganizerConfig,
-    item_ids: list[str],
-    job_id: str | None = None,
-) -> dict[str, Any]:
-    """Restore quarantined items back to active tree (EXPORTED) and regenerate catalogs."""
-    unique_ids = list(dict.fromkeys(str(i).strip() for i in item_ids if str(i).strip()))
-    if not unique_ids:
-        return {"restored_count": 0, "moved_files": 0, "catalogs_updated": []}
-
-    placeholders = ",".join("?" for _ in unique_ids)
-    params: list[Any] = list(unique_ids)
-    job_clause = " AND job_id = ?" if job_id else ""
-    if job_id:
-        params.append(job_id)
-
-    conn = open_connection(db_path)
-    try:
-        rows = conn.execute(
-            f"SELECT id, target_folder, target_filename FROM media_items "
-            f"WHERE export_state = 'QUARANTINED' AND id IN ({placeholders}){job_clause}",
-            params,
-        ).fetchall()
-        conn.execute(
-            f"UPDATE media_items SET export_state = 'EXPORTED' "
-            f"WHERE export_state = 'QUARANTINED' AND id IN ({placeholders}){job_clause}",
-            params,
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    roots = _active_export_dirs(cfg)
-    primary = next((r for r in roots if r.exists()), cfg.export_dir)
-    moved = 0
-    for r in rows:
-        rel = _safe_rel_media_path(r["target_folder"], r["target_filename"])
-        if rel is None:
-            continue
-        q_src = cfg.quarantine_dir / rel
-        if q_src.is_file() and _move_file(q_src, primary / rel):
-            moved += 1
-            for extra in roots:
-                if extra != primary and extra.exists():
-                    (extra / rel).parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(primary / rel, extra / rel)
-
-    catalogs_updated = _refresh_active_catalogs(db_path, roots)
-    return {"restored_count": len(rows), "moved_files": moved, "catalogs_updated": catalogs_updated}
-
-
-def empty_quarantine(db_path: Path, cfg: OrganizerConfig, job_id: str | None = None) -> dict[str, Any]:
-    """Permanently delete files in quarantine_dir and mark QUARANTINED rows as EXCLUDED."""
-    deleted_files = 0
-    if cfg.quarantine_dir.is_dir():
-        for root_dir, _, filenames in os.walk(cfg.quarantine_dir, topdown=False):
-            for fn in filenames:
-                try:
-                    (Path(root_dir) / fn).unlink()
-                    deleted_files += 1
-                except OSError:
-                    pass
-            if Path(root_dir) != cfg.quarantine_dir:
-                try:
-                    Path(root_dir).rmdir()
-                except OSError:
-                    pass
-
-    conn = open_connection(db_path)
-    try:
-        if job_id:
-            cur = conn.execute(
-                "UPDATE media_items SET export_state = 'EXCLUDED' WHERE export_state = 'QUARANTINED' AND job_id = ?",
-                (job_id,),
-            )
-        else:
-            cur = conn.execute("UPDATE media_items SET export_state = 'EXCLUDED' WHERE export_state = 'QUARANTINED'")
-        conn.commit()
-        excluded_count = cur.rowcount
-    finally:
-        conn.close()
-    return {"excluded_count": excluded_count, "deleted_files": deleted_files}
-
-
-def resolve_media_file_path(db_path: Path, cfg: OrganizerConfig, item_id: str) -> Path | None:
-    """Resolve an existing media file path from export_dir, drive_mirror_dir, quarantine_dir, or source_path."""
-    conn = open_connection(db_path)
-    try:
-        row = conn.execute(
-            "SELECT source_path, target_folder, target_filename FROM media_items WHERE id = ?",
-            (item_id,),
-        ).fetchone()
-    finally:
-        conn.close()
-    if row is None:
-        return None
-    rel = _safe_rel_media_path(row["target_folder"], row["target_filename"])
-    if rel is not None:
-        for root in (*_active_export_dirs(cfg), cfg.quarantine_dir):
-            candidate = root / rel
-            if candidate.is_file():
-                return candidate
-    src = Path(str(row["source_path"] or ""))
-    return src if src.is_file() else None
 
 
 def _resolve_active_job_id(conn: Any, job_id: str | None) -> str | None:
@@ -279,8 +230,9 @@ def get_curate_queue(
     job_id: str | None = None,
     page: int = 1,
     page_size: int = 200,
+    include_kept: bool = False,
 ) -> dict[str, Any]:
-    """Load active media queue and folder scopes directly from SQLite/export_dir for Swipe mode."""
+    """Load active media queue, folder scopes, and persisted review counts from SQLite."""
     conn = open_connection(db_path)
     try:
         resolved_job = _resolve_active_job_id(conn, job_id)
@@ -288,19 +240,30 @@ def get_curate_queue(
             "is_duplicate = 0 AND export_state IN ('EXPORTED', 'VERIFIED', 'PENDING_EXPORT') "
             "AND target_folder NOT LIKE '_Duplicados%' AND target_folder NOT LIKE '_Omitidos%'"
         )
-        base_params: list[Any] = []
+        base_params: list[Any] = [resolved_job] if resolved_job else []
         if resolved_job:
             base_where += " AND job_id = ?"
-            base_params.append(resolved_job)
 
+        curation_filter = (
+            "curation_status IN ('UNREVIEWED', 'KEEP')" if include_kept else "curation_status = 'UNREVIEWED'"
+        )
         folder_rows = conn.execute(
-            f"SELECT target_folder, COUNT(*) AS cnt FROM media_items WHERE {base_where} "
+            f"SELECT target_folder, COUNT(*) AS cnt FROM media_items WHERE {base_where} AND {curation_filter} "
             "GROUP BY target_folder ORDER BY target_folder ASC",
             base_params,
         ).fetchall()
         folders = [{"folder": str(r["target_folder"]), "count": int(r["cnt"])} for r in folder_rows]
 
-        where = base_where
+        counts_sql = (
+            "SELECT "
+            "SUM(CASE WHEN curation_status = 'PENDING_QUARANTINE' THEN 1 ELSE 0 END) AS pq_cnt, "
+            "SUM(CASE WHEN curation_status = 'KEEP' THEN 1 ELSE 0 END) AS keep_cnt "
+            "FROM media_items WHERE is_duplicate = 0"
+            + (" AND job_id = ?" if resolved_job else "")
+        )
+        cnt_row = conn.execute(counts_sql, base_params).fetchone()
+
+        where = f"{base_where} AND {curation_filter}"
         params = list(base_params)
         if folder and folder != "__ALL__":
             where += " AND (target_folder = ? OR REPLACE(target_folder, '01_Recuerdos/', '') = ?)"
@@ -310,7 +273,7 @@ def get_curate_queue(
         total_items = int(total_row["cnt"]) if total_row else 0
         offset = max(0, (max(1, page) - 1) * max(1, page_size))
         rows = conn.execute(
-            f"SELECT id, target_folder, target_filename, ext, captured_at, export_state, size_bytes "
+            f"SELECT id, target_folder, target_filename, ext, captured_at, export_state, size_bytes, curation_status "
             f"FROM media_items WHERE {where} "
             "ORDER BY COALESCE(captured_at, '') DESC, target_filename ASC LIMIT ? OFFSET ?",
             [*params, max(1, page_size), offset],
@@ -322,6 +285,8 @@ def get_curate_queue(
         "job_id": resolved_job,
         "export_dir": str(cfg.export_dir),
         "total_items": total_items,
+        "pending_quarantine_count": int(cnt_row["pq_cnt"] or 0) if cnt_row else 0,
+        "kept_count": int(cnt_row["keep_cnt"] or 0) if cnt_row else 0,
         "page": max(1, page),
         "page_size": max(1, page_size),
         "folders": folders,

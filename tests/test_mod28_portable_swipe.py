@@ -13,8 +13,10 @@ from photo_organizer.services.curate_service import (
     empty_quarantine,
     get_curate_queue,
     list_quarantined_items,
+    record_curate_decision,
     resolve_media_file_path,
     restore_quarantined_items,
+    undo_last_curation,
 )
 
 
@@ -126,3 +128,78 @@ def test_mod28_03_lan_origin_guard() -> None:
     assert is_allowed_origin("POST", "100.64.0.1:8000", "http://100.64.0.1:8000")[0] is True
     assert is_allowed_origin("POST", "laptop.tailnet.ts.net:8000", "http://laptop.tailnet.ts.net:8000")[0] is True
     assert is_allowed_origin("POST", "evil.com:8000", "http://evil.com:8000")[0] is False
+
+
+def test_mod28_04_realtime_decisions_undo_and_apply_pending(tmp_path: Path) -> None:
+    """Decisions persist across queue reloads, undo reverts pending & quarantined, and apply uses PENDING_QUARANTINE."""
+    export_dir = tmp_path / "export"
+    mirror_dir = tmp_path / "mirror"
+    quarantine_dir = tmp_path / "quarantine"
+    db_path = tmp_path / "data" / "organizer.db"
+    cfg = OrganizerConfig(
+        db_path=db_path,
+        thumb_cache_dir=tmp_path / "data" / "thumbs",
+        export_dir=export_dir,
+        drive_mirror_dir=mirror_dir,
+        quarantine_dir=quarantine_dir,
+    )
+    init_db(db_path)
+
+    rel_a = Path("2025/2025-02 - Trip/a.jpg")
+    rel_b = Path("2025/2025-02 - Trip/b.jpg")
+    for root in (export_dir, mirror_dir):
+        for rel in (rel_a, rel_b):
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"img")
+
+    with open_connection(db_path) as conn:
+        conn.execute(
+            "INSERT INTO jobs (id, source_dir, dest_dir, status, stage, created_at, updated_at) "
+            "VALUES ('j2', '/src', ?, 'completed', 'completed', '2025-02-01', '2025-02-01')",
+            (str(export_dir),),
+        )
+        conn.execute(
+            "INSERT INTO media_items (id, job_id, source_path, ext, size_bytes, sha256, is_duplicate, "
+            "captured_at, target_folder, target_filename, export_state) VALUES "
+            "('a1', 'j2', '/src/a.jpg', '.jpg', 3, 'sha_a', 0, '2025-02-02T10:00:00Z', "
+            "'01_Recuerdos/2025/2025-02 - Trip', 'a.jpg', 'EXPORTED'),"
+            "('b1', 'j2', '/src/b.jpg', '.jpg', 3, 'sha_b', 0, '2025-02-02T10:01:00Z', "
+            "'01_Recuerdos/2025/2025-02 - Trip', 'b.jpg', 'EXPORTED')"
+        )
+
+    assert record_curate_decision(db_path, "a1", "KEEP")["curation_status"] == "KEEP"
+    assert record_curate_decision(db_path, "b1", "PENDING_QUARANTINE")["curation_status"] == "PENDING_QUARANTINE"
+
+    q_unreviewed = get_curate_queue(db_path, cfg, job_id="j2")
+    assert q_unreviewed["total_items"] == 0
+    assert q_unreviewed["kept_count"] == 1
+    assert q_unreviewed["pending_quarantine_count"] == 1
+
+    q_with_kept = get_curate_queue(db_path, cfg, job_id="j2", include_kept=True)
+    assert q_with_kept["total_items"] == 1
+    assert q_with_kept["items"][0]["id"] == "a1"
+
+    # Undo b1 (PENDING_QUARANTINE) -> back to UNREVIEWED
+    undo1 = undo_last_curation(db_path, cfg, job_id="j2")
+    assert undo1["restored"] is True
+    assert undo1["previous_status"] == "PENDING_QUARANTINE"
+    assert undo1["item"]["id"] == "b1"
+    assert get_curate_queue(db_path, cfg, job_id="j2")["pending_quarantine_count"] == 0
+
+    # Mark b1 again and apply with empty list -> picks up PENDING_QUARANTINE & backs up DB
+    record_curate_decision(db_path, "b1", "PENDING_QUARANTINE")
+    applied = apply_swipe_curation(db_path, cfg, [], job_id="j2")
+    assert applied["quarantined_count"] == 1
+    assert (quarantine_dir / rel_b).is_file()
+    assert not (export_dir / rel_b).exists()
+    assert not (mirror_dir / rel_b).exists()
+    assert (mirror_dir / "_respaldo_db" / "organizer.db").is_file()
+
+    # Undo already-QUARANTINED b1 -> restores file from quarantine back to export & mirror
+    undo2 = undo_last_curation(db_path, cfg, job_id="j2")
+    assert undo2["restored"] is True
+    assert undo2["previous_status"] == "QUARANTINED"
+    assert (export_dir / rel_b).is_file()
+    assert (mirror_dir / rel_b).is_file()
+    assert not (quarantine_dir / rel_b).exists()
