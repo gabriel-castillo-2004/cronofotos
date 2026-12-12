@@ -115,6 +115,8 @@ def test_mod28_02_quarantine_apply_restore_and_empty(tmp_path: Path) -> None:
 
 
 def test_mod28_03_lan_origin_guard() -> None:
-    """Private LAN IPs are allowed for mobile testing while arbitrary hosts stay blocked."""
+    """Private LAN, Tailscale CGNAT, and MagicDNS hosts are allowed while arbitrary hosts stay blocked."""
     assert is_allowed_origin("POST", "192.168.1.50:8000", "http://192.168.1.50:8000")[0] is True
+    assert is_allowed_origin("POST", "100.64.0.1:8000", "http://100.64.0.1:8000")[0] is True
+    assert is_allowed_origin("POST", "laptop.tailnet.ts.net:8000", "http://laptop.tailnet.ts.net:8000")[0] is True
     assert is_allowed_origin("POST", "evil.com:8000", "http://evil.com:8000")[0] is False

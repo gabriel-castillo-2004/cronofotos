@@ -14,6 +14,7 @@ from photo_organizer.services.app_core import _LocalAppCore
 from photo_organizer.services.smart_albums_service import ApiError
 
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
+TAILSCALE_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 _STATIC_MAP = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -25,11 +26,11 @@ _STATIC_MAP = {
 def _is_local_or_lan_host(host: str) -> bool:
     if not host:
         return True
-    if host in ALLOWED_HOSTS:
+    if host in ALLOWED_HOSTS or host.endswith(".ts.net"):
         return True
     try:
         ip = ipaddress.ip_address(host.strip("[]"))
-        return ip.is_loopback or ip.is_private
+        return ip.is_loopback or ip.is_private or (isinstance(ip, ipaddress.IPv4Address) and ip in TAILSCALE_CGNAT)
     except ValueError:
         return False
 
