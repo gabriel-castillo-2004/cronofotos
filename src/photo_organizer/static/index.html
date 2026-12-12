@@ -239,6 +239,7 @@
             </details>
 
             <span id="ai-debate-progress" class="badge muted-badge hidden"></span>
+            <button id="btn-open-triage" type="button" class="btn secondary small hidden">Triage rápido</button>
             <button id="btn-ai-cancel-run" type="button" class="btn secondary small hidden">Cancelar IA</button>
             <button id="btn-open-dest" type="button" class="btn secondary small hidden" title="Abrir carpeta destino">Abrir carpeta en Explorador</button>
             <button id="btn-export" type="button" class="btn small" disabled>Aplicar y Exportar Árbol</button>
@@ -366,6 +367,17 @@
             <div id="face-clusters-grid" class="face-clusters-grid"></div>
           </div>
         </section>
+        <section id="places-section" class="people-section" aria-label="Lugares GPS Frecuentes">
+          <h4>Lugares GPS frecuentes</h4>
+          <div class="people-add-row">
+            <input id="place-name" type="text" placeholder="Nombre (ej. Casa)" />
+            <input id="place-lat" type="number" step="any" placeholder="Latitud" />
+            <input id="place-lon" type="number" step="any" placeholder="Longitud" />
+            <input id="place-radius" type="number" step="0.1" min="0.1" value="1.0" placeholder="Radio (km)" />
+            <button id="btn-add-place" type="button" class="btn secondary small">Agregar lugar</button>
+          </div>
+          <div id="places-list" class="people-list"></div>
+        </section>
         <div class="modal-actions">
           <button id="btn-close-settings" type="button" class="btn secondary">Cancelar</button>
           <button type="submit" class="btn primary">Guardar</button>
@@ -380,6 +392,49 @@
         <div class="modal-actions">
           <button id="btn-ai-cancel" type="button" class="btn secondary">Cancelar</button>
           <button id="btn-ai-confirm" type="button" class="btn primary">Confirmar Envío</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="export-summary-modal" class="modal">
+      <div class="modal-body">
+        <h3>Resumen antes de exportar</h3>
+        <div id="export-summary-body" class="export-summary-body"></div>
+        <div class="modal-actions">
+          <button id="btn-export-cancel" type="button" class="btn secondary">Cancelar</button>
+          <button id="btn-export-confirm" type="button" class="btn primary">Confirmar exportación</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="triage-modal" class="modal triage-modal">
+      <div class="modal-body">
+        <div class="modal-header-row">
+          <h3>Modo Triage rápido</h3>
+          <span id="triage-counter" class="badge">0 / 0</span>
+        </div>
+        <div class="triage-stage">
+          <img id="triage-img" class="triage-img" alt="Vista de triage" />
+        </div>
+        <div id="triage-meta" class="muted"></div>
+        <div class="triage-controls-row">
+          <label class="triage-ym-label">
+            <span>Año/Mes (tecla 1)</span>
+            <input id="triage-year-month" type="text" placeholder="2024-08" />
+          </label>
+          <div class="triage-nav-btns">
+            <button id="btn-triage-prev" type="button" class="btn secondary small">← Anterior</button>
+            <button id="btn-triage-next" type="button" class="btn secondary small">Siguiente →</button>
+          </div>
+        </div>
+        <div class="triage-actions-row">
+          <button type="button" class="btn secondary small" data-triage-action="memories">1 · Recuerdos</button>
+          <button type="button" class="btn secondary small" data-triage-action="captures">2 · Capturas</button>
+          <button type="button" class="btn secondary small" data-triage-action="social">3 · Redes</button>
+          <button type="button" class="btn secondary small" data-triage-action="exclude">Supr · Excluir</button>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-triage-close" type="button" class="btn secondary">Cerrar</button>
         </div>
       </div>
     </dialog>

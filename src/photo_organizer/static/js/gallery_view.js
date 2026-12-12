@@ -2,6 +2,7 @@
 
 import * as api from "./api.js";
 import { el, escapeHtml, showToast, state } from "./state.js";
+import { openTriageModal } from "./triage_view.js";
 
 export function showPreview(item) {
   const pane = el("preview-pane");
@@ -11,6 +12,9 @@ export function showPreview(item) {
   const tags = Array.isArray(item.tags) && item.tags.length ? item.tags.join(", ") : "—";
   box.innerHTML = `
     <img class="preview-img" src="/api/thumbnails/${encodeURIComponent(item.id)}" alt="${escapeHtml(item.target_filename || item.id)}" />
+    <div style="margin-bottom:0.65rem;">
+      <button type="button" id="btn-preview-triage" class="btn secondary small">Modo Triage rápido (teclado)</button>
+    </div>
     <dl class="preview-meta">
       <dt>Archivo destino</dt><dd>${escapeHtml(item.target_filename || "—")}</dd>
       <dt>Carpeta</dt><dd>${escapeHtml(item.target_folder || "—")}</dd>
@@ -19,6 +23,7 @@ export function showPreview(item) {
       <dt>Etiquetas</dt><dd>${escapeHtml(tags)}</dd>
       <dt>Origen</dt><dd class="mono-wrap">${escapeHtml(item.source_path || "—")}</dd>
     </dl>`;
+  el("btn-preview-triage")?.addEventListener("click", () => openTriageModal(state.lastItems || [item], item.id));
 }
 
 export function hidePreview() {
@@ -26,6 +31,7 @@ export function hidePreview() {
 }
 
 export function renderItemsGrid(items) {
+  state.lastItems = items || [];
   const grid = el("items-grid");
   if (!grid) return;
   if (!items || !items.length) {

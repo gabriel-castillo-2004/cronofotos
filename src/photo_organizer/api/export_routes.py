@@ -46,6 +46,10 @@ def register_export_routes(app: FastAPI, core: _LocalAppCore) -> None:
             core.refine_tree, payload.job_id, payload.dest_dir, payload.plan, payload.plan_path
         )
 
+    @app.get("/api/export/summary")
+    async def export_summary_get(job_id: str | None = None) -> dict[str, Any]:
+        return await _run_sync(core.export_summary, job_id)
+
     @app.post("/api/export")
     async def export_tree(payload: ExportRequest) -> dict[str, Any]:
         return await _run_sync(

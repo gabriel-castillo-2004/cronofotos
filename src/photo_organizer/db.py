@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS media_items (
     target_filename TEXT NOT NULL,
     is_manual_folder INTEGER NOT NULL DEFAULT 0,
     export_state TEXT NOT NULL DEFAULT 'PENDING_EXPORT'
-        CHECK (export_state IN ('PENDING_EXPORT', 'COPIED', 'METADATA_EMBEDDED', 'VERIFIED', 'FAILED')),
+        CHECK (export_state IN ('PENDING_EXPORT', 'COPIED', 'METADATA_EMBEDDED', 'VERIFIED', 'FAILED', 'EXCLUDED')),
     route_reason TEXT,
     FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
     UNIQUE(job_id, target_folder, target_filename)
@@ -104,6 +104,15 @@ CREATE TABLE IF NOT EXISTS smart_albums (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS custom_places (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    lat REAL NOT NULL,
+    lon REAL NOT NULL,
+    radius_km REAL NOT NULL DEFAULT 1.0,
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -127,6 +136,14 @@ def init_db(db_path: Path) -> None:
         cols = {r[1] for r in conn.execute("PRAGMA table_info(media_items)").fetchall()}
         if "is_manual_folder" not in cols:
             conn.execute("ALTER TABLE media_items ADD COLUMN is_manual_folder INTEGER NOT NULL DEFAULT 0")
+        ddl_row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='media_items'").fetchone()
+        if ddl_row and "'EXCLUDED'" not in str(ddl_row[0]):
+            conn.execute("PRAGMA foreign_keys=OFF")
+            conn.execute("ALTER TABLE media_items RENAME TO _media_items_old")
+            conn.executescript(SCHEMA_SQL)
+            conn.execute("INSERT INTO media_items SELECT * FROM _media_items_old")
+            conn.execute("DROP TABLE _media_items_old")
+            conn.execute("PRAGMA foreign_keys=ON")
         conn.commit()
     finally:
         conn.close()

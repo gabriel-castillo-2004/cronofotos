@@ -149,3 +149,22 @@ class FaceDiscoverRequest(BaseModel):
 class FaceClusterUpdateRequest(BaseModel):
     label: str | None = None
     ignored: bool | None = None
+
+
+class CustomPlaceCreateRequest(BaseModel):
+    name: str
+    lat: float
+    lon: float
+    radius_km: float = 1.0
+
+
+class BatchClassifyItem(BaseModel):
+    item_id: str
+    action: str
+    year_month: str | None = None
+    target_folder: str | None = None
+
+
+class BatchClassifyRequest(BaseModel):
+    job_id: str
+    items: list[BatchClassifyItem]

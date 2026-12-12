@@ -28,6 +28,33 @@ export function renderHealthSummary(h) {
   }
 }
 
+export async function refreshCustomPlaces() {
+  const list = el("places-list");
+  if (!list) return;
+  try {
+    const res = await api.fetchCustomPlaces();
+    const places = res.places || [];
+    list.innerHTML = places.length
+      ? places
+          .map(
+            (p) => `<div class="person-chip">
+              <span>${escapeHtml(p.name)} (${Number(p.lat).toFixed(3)}, ${Number(p.lon).toFixed(3)} · ${p.radius_km}km)</span>
+              <button type="button" class="icon-btn" data-del-place="${escapeHtml(p.id)}">×</button>
+            </div>`
+          )
+          .join("")
+      : '<span class="muted" style="font-size:0.8rem;">Sin lugares personalizados.</span>';
+    list.querySelectorAll("button[data-del-place]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await api.deleteCustomPlace(btn.dataset.delPlace);
+        await refreshCustomPlaces();
+      });
+    });
+  } catch {
+    // ignore
+  }
+}
+
 export async function refreshPeopleAndFaces() {
   try {
     const pRes = await api.fetchPeople();
@@ -144,7 +171,25 @@ export function bindSettingsAndAiEvents(onTreeMutated) {
       // ignore
     }
     await refreshPeopleAndFaces();
+    await refreshCustomPlaces();
     el("settings-modal")?.showModal();
+  });
+  el("btn-add-place")?.addEventListener("click", async () => {
+    const name = el("place-name")?.value.trim() || "";
+    const lat = Number(el("place-lat")?.value);
+    const lon = Number(el("place-lon")?.value);
+    const radius_km = Number(el("place-radius")?.value || 1.0);
+    if (!name || Number.isNaN(lat) || Number.isNaN(lon)) {
+      return showToast("Indica nombre, latitud y longitud.", "error");
+    }
+    try {
+      await api.addCustomPlace({ name, lat, lon, radius_km });
+      if (el("place-name")) el("place-name").value = "";
+      await refreshCustomPlaces();
+      showToast(`Lugar "${name}" guardado.`, "ok");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
   });
   el("btn-close-settings")?.addEventListener("click", () => el("settings-modal")?.close());
   el("settings-form")?.addEventListener("submit", async (ev) => {

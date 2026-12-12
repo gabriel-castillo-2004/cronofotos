@@ -250,6 +250,9 @@ def cluster_and_persist_items(
     snapshot: Any,
 ) -> None:
     """Run clustering, optional AI folder naming, and persist target folders to SQLite."""
+    from photo_organizer.adapters.geocoder import set_default_db_path
+
+    set_default_db_path(db_path)
     staged = cluster_and_stage_items(
         cluster_inputs,
         time_gap_hours=time_gap_hours,

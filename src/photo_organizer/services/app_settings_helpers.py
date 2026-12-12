@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,32 @@ from photo_organizer.config import (
 )
 from photo_organizer.db import open_connection
 from photo_organizer.services.smart_albums_service import ApiError
+
+
+def ensure_bg_loop(core: Any) -> asyncio.AbstractEventLoop:
+    """Start or return the background asyncio loop for stdlib HTTP mode."""
+    with core._loop_lock:
+        if core._loop is None or not core._loop.is_running():
+            loop = asyncio.new_event_loop()
+            ready = threading.Event()
+            threading.Thread(
+                target=lambda: (asyncio.set_event_loop(loop), ready.set(), loop.run_forever()), daemon=True
+            ).start()
+            ready.wait(timeout=5.0)
+            core._loop = loop
+        return core._loop
+
+
+def get_settings_dict(cfg: OrganizerConfig, state: dict[str, Any]) -> dict[str, Any]:
+    """Return current runtime settings dictionary."""
+    return {
+        "exiftool_path": cfg.exiftool_path or "",
+        "ffmpeg_path": cfg.ffmpeg_path or "",
+        "antigravity_cli": state["antigravity_cli"],
+        "model": state["model"],
+        "gemini_model": state["model"],
+        "ai_configured": True,
+    }
 
 
 def build_health_status(cfg: OrganizerConfig, state: dict[str, Any]) -> dict[str, Any]:

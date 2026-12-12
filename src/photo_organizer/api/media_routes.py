@@ -9,7 +9,11 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, Response
 
 from photo_organizer.api.multipart import parse_multipart_form as _parse_multipart_form
-from photo_organizer.api.schemas import FaceClusterUpdateRequest, FaceDiscoverRequest
+from photo_organizer.api.schemas import (
+    BatchClassifyRequest,
+    FaceClusterUpdateRequest,
+    FaceDiscoverRequest,
+)
 from photo_organizer.services.app_core import _LocalAppCore
 from photo_organizer.services.smart_albums_service import ApiError
 
@@ -92,6 +96,14 @@ def register_media_routes(app: FastAPI, core: _LocalAppCore) -> None:
             return Response(content=data, media_type="image/jpeg")
         except ApiError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.post("/api/media/batch-classify")
+    async def batch_classify_route(payload: BatchClassifyRequest) -> dict[str, Any]:
+        return await _run_json(
+            core.batch_classify,
+            payload.job_id,
+            [it.model_dump() for it in payload.items],
+        )
 
     _register_people_routes(app, core)
     _register_face_routes(app, core)

@@ -1,6 +1,10 @@
-"""Offline reverse geocoding adapter."""
+"""Offline reverse geocoding adapter with priority custom GPS places."""
 
 from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+from typing import Any
 
 from photo_organizer.domain.models import haversine_km
 
@@ -8,6 +12,8 @@ try:
     import reverse_geocoder as _rg  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
     _rg = None
+
+_DEFAULT_DB_PATH: Path | None = None
 
 _KNOWN_CITIES: tuple[tuple[float, float, str], ...] = (
     (19.4326, -99.1332, "Ciudad de México, MX"),
@@ -26,6 +32,46 @@ _KNOWN_CITIES: tuple[tuple[float, float, str], ...] = (
 )
 
 
+def set_default_db_path(db_path: Path | None) -> None:
+    """Register default SQLite db_path for custom GPS place lookups."""
+    global _DEFAULT_DB_PATH
+    _DEFAULT_DB_PATH = db_path
+
+
+def load_custom_places(db_path: Path | None = None) -> list[dict[str, Any]]:
+    """Read user-defined custom_places from SQLite without raising if absent."""
+    target = db_path or _DEFAULT_DB_PATH
+    if target is None or not target.is_file():
+        return []
+    try:
+        conn = sqlite3.connect(target, timeout=2.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            rows = conn.execute("SELECT id, name, lat, lon, radius_km FROM custom_places ORDER BY name ASC").fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return []
+
+
+def match_custom_place(
+    lat: float,
+    lon: float,
+    places: list[dict[str, Any]],
+) -> str | None:
+    """Return the closest custom place name within its configured radius_km."""
+    best_name: str | None = None
+    best_dist = float("inf")
+    for place in places:
+        radius = float(place.get("radius_km") or 1.0)
+        dist = haversine_km(lat, lon, float(place["lat"]), float(place["lon"]))
+        if dist <= radius and dist < best_dist:
+            best_dist = dist
+            best_name = str(place["name"]).strip() or None
+    return best_name
+
+
 def _rg_lookup(lat: float, lon: float) -> str | None:
     if _rg is None:
         return None
@@ -39,12 +85,20 @@ def _rg_lookup(lat: float, lon: float) -> str | None:
     return None
 
 
-def offline_reverse_geocode(lat: float | None, lon: float | None) -> str | None:
-    """Resolve city/region offline via reverse_geocoder or built-in city fallback."""
+def offline_reverse_geocode(
+    lat: float | None,
+    lon: float | None,
+    *,
+    db_path: Path | None = None,
+    custom_places: list[dict[str, Any]] | None = None,
+) -> str | None:
+    """Resolve custom GPS places first by Haversine, then offline city fallback."""
     if lat is None or lon is None:
         return None
-    rg_hit = _rg_lookup(lat, lon)
-    if rg_hit:
+    places = custom_places if custom_places is not None else load_custom_places(db_path)
+    if custom_hit := match_custom_place(lat, lon, places):
+        return custom_hit
+    if rg_hit := _rg_lookup(lat, lon):
         return rg_hit
     best_city: str | None = None
     best_dist = 60.0

@@ -93,3 +93,12 @@ export const discoverFaces = (jobId) => postJson("/api/faces/discover", { job_id
 export const fetchFaceStatus = () => requestJson("/api/faces/discover/status");
 export const fetchFaceClusters = () => requestJson("/api/faces/clusters");
 export const updateFaceCluster = (cid, body) => patchJson(`/api/faces/clusters/${encodeURIComponent(cid)}`, body);
+
+export const fetchCustomPlaces = () => requestJson("/api/settings/places");
+export const addCustomPlace = (payload) => postJson("/api/settings/places", payload);
+export const deleteCustomPlace = (id) =>
+  requestJson(`/api/settings/places/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+export const batchClassifyMedia = (jobId, items) => postJson("/api/media/batch-classify", { job_id: jobId, items });
+export const fetchExportSummary = (jobId) =>
+  requestJson(jobId ? `/api/export/summary?job_id=${encodeURIComponent(jobId)}` : "/api/export/summary");

@@ -10,6 +10,7 @@ import {
 import { applyTheme, bindSettingsAndAiEvents, renderHealthSummary } from "./settings_ai.js";
 import { el, escapeHtml, pushActivity, showToast, state } from "./state.js";
 import { bindTreeEvents, initWorkspaceResizer, renderFolderTree } from "./tree_view.js";
+import { bindExportSummaryEvents, bindTriageEvents } from "./triage_view.js";
 
 const STATUS_LABELS = {
   "idle": "En espera",
@@ -147,6 +148,10 @@ export async function refreshTree() {
     if (el("btn-prev-page")) el("btn-prev-page").disabled = state.page <= 1;
     if (el("btn-next-page")) el("btn-next-page").disabled = state.page >= maxPage;
     updateClearFiltersUi();
+    el("btn-open-triage")?.classList.toggle(
+      "hidden",
+      !(state.selectedFolder && state.selectedFolder.startsWith("_Revision_Manual"))
+    );
 
     const exportBtn = el("btn-export");
     if (exportBtn && hasData && !isRunning) {
@@ -197,24 +202,7 @@ function bindScanAndExportEvents() {
   el("btn-pause")?.addEventListener("click", () => api.pauseScan().then(applyProgressSnapshot).catch(() => {}));
   el("btn-resume")?.addEventListener("click", () => api.resumeScan().then(applyProgressSnapshot).catch(() => {}));
 
-  el("btn-export")?.addEventListener("click", async () => {
-    if (!state.jobId) return;
-    showToast("Exportando archivos...", "info");
-    try {
-      const res = await api.exportTree({
-        job_id: state.jobId,
-        batch_size: Number(el("batch-size")?.value || 100),
-        solo_primer_lote: Boolean(el("solo-primer-lote")?.checked),
-        incremental_mode: Boolean(el("incremental-mode")?.checked),
-        master_index_path: el("master-index-path")?.value.trim() || null,
-      });
-      el("btn-open-dest")?.classList.remove("hidden");
-      showToast(`Exportación lista: ${res.exported || 0} archivos.`, "ok");
-      pushActivity(`Exportados ${res.exported || 0} archivos`);
-    } catch (err) {
-      showToast(err.message, "error");
-    }
-  });
+  bindExportSummaryEvents();
   el("btn-open-dest")?.addEventListener("click", () =>
     api.openDestFolder(state.jobId, el("dest-dir")?.value.trim() || null).catch((e) => showToast(e.message, "error"))
   );
@@ -255,6 +243,7 @@ async function init() {
   bindScanAndExportEvents();
   bindTreeEvents(refreshTree, refreshTree);
   bindGalleryEvents(refreshTree);
+  bindTriageEvents(refreshTree);
   bindSettingsAndAiEvents(refreshTree);
 
   try {

@@ -34,12 +34,21 @@ from photo_organizer.services.app_settings_helpers import (
     build_health_status,
     classify_items_batch,
     create_custom_folder,
+    ensure_bg_loop,
     fetch_item_thumbnail,
+    get_settings_dict,
     start_scan_job,
 )
 from photo_organizer.services.export_plan import export_portable_plan
 from photo_organizer.services.ingest_service import PipelineOrchestrator
 from photo_organizer.services.people_faces_service import PeopleFacesService
+from photo_organizer.services.places_triage_service import (
+    add_custom_place,
+    batch_classify_media,
+    delete_custom_place,
+    get_export_summary,
+    list_custom_places,
+)
 from photo_organizer.services.smart_albums_service import (
     ApiError,
     create_smart_album,
@@ -64,6 +73,9 @@ class _LocalAppCore:
     def __init__(self, cfg: OrganizerConfig) -> None:
         self.cfg = cfg
         init_db(cfg.db_path)
+        from photo_organizer.adapters.geocoder import set_default_db_path
+
+        set_default_db_path(cfg.db_path)
         self.media_service = MediaMetadataService(cfg.exiftool_path, cfg.ffmpeg_path)
         self.thumbs = ThumbnailCache(cfg.thumb_cache_dir, ffmpeg_bin=self.media_service.ffmpeg_bin)
         self.orchestrator = PipelineOrchestrator(
@@ -85,29 +97,13 @@ class _LocalAppCore:
         self._ai_cancel_event = threading.Event()
 
     def _ensure_bg_loop(self) -> asyncio.AbstractEventLoop:
-        with self._loop_lock:
-            if self._loop is None or not self._loop.is_running():
-                loop = asyncio.new_event_loop()
-                ready = threading.Event()
-                threading.Thread(
-                    target=lambda: (asyncio.set_event_loop(loop), ready.set(), loop.run_forever()), daemon=True
-                ).start()
-                ready.wait(timeout=5.0)
-                self._loop = loop
-            return self._loop
+        return ensure_bg_loop(self)
 
     def health(self) -> dict[str, Any]:
         return build_health_status(self.cfg, self.state)
 
     def get_settings(self) -> dict[str, Any]:
-        return {
-            "exiftool_path": self.cfg.exiftool_path or "",
-            "ffmpeg_path": self.cfg.ffmpeg_path or "",
-            "antigravity_cli": self.state["antigravity_cli"],
-            "model": self.state["model"],
-            "gemini_model": self.state["model"],
-            "ai_configured": True,
-        }
+        return get_settings_dict(self.cfg, self.state)
 
     def update_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
         return apply_settings_update(self, payload)
@@ -329,6 +325,21 @@ class _LocalAppCore:
     def export_tree_plan(self, job_id: str | None = None) -> dict[str, Any]:
         jid, dest_dir = self._resolve_job_and_dest(job_id)
         return export_portable_plan(self.cfg.db_path, jid, dest_dir)
+
+    def list_places(self) -> dict[str, Any]:
+        return list_custom_places(self.cfg.db_path)
+
+    def add_place(self, name: str, lat: float, lon: float, radius_km: float = 1.0) -> dict[str, Any]:
+        return add_custom_place(self.cfg.db_path, name, lat, lon, radius_km)
+
+    def delete_place(self, place_id: str) -> dict[str, Any]:
+        return delete_custom_place(self.cfg.db_path, place_id)
+
+    def batch_classify(self, job_id: str, items: list[dict[str, Any]]) -> dict[str, Any]:
+        return batch_classify_media(self.cfg.db_path, job_id, items)
+
+    def export_summary(self, job_id: str | None = None) -> dict[str, Any]:
+        return get_export_summary(self.cfg.db_path, self._active_jid(job_id))
 
     def import_tree_plan(
         self,

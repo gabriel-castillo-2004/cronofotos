@@ -51,6 +51,8 @@ def _handle_get_api(core: _LocalAppCore, path: str, qs: dict[str, list[str]]) ->
     exact = {
         "/api/health": lambda: core.health(),
         "/api/settings": lambda: core.get_settings(),
+        "/api/settings/places": lambda: core.list_places(),
+        "/api/export/summary": lambda: core.export_summary(qs.get("job_id", [None])[0]),
         "/api/scan/status": lambda: core.scan_status(),
         "/api/smart-albums": lambda: core.list_smart_albums(qs.get("job_id", [None])[0]),
         "/api/tree/plan/export": lambda: core.export_tree_plan(qs.get("job_id", [None])[0]),
@@ -133,6 +135,10 @@ def _handle_post_api(core: _LocalAppCore, path: str, body: dict[str, Any]) -> An
         return core.update_face_cluster_entry(cluster_id, label=body.get("label"), ignored=body.get("ignored"))
     routes = {
         "/api/settings": lambda: core.update_settings(body),
+        "/api/settings/places": lambda: core.add_place(
+            body["name"], float(body["lat"]), float(body["lon"]), float(body.get("radius_km", 1.0))
+        ),
+        "/api/media/batch-classify": lambda: core.batch_classify(body["job_id"], body.get("items", [])),
         "/api/system/browse-folder": lambda: core.browse_folder(body.get("initial_dir")),
         "/api/scan/start": lambda: core.scan_start(body),
         "/api/scan/pause": lambda: core.scan_pause(),
@@ -306,6 +312,8 @@ class _BaseLocalHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(200, self._core.delete_person(path.split("/api/people/", 1)[1]))
             elif path.startswith("/api/smart-albums/"):
                 self._send_json(200, self._core.delete_smart_album(path.split("/api/smart-albums/", 1)[1]))
+            elif path.startswith("/api/settings/places/"):
+                self._send_json(200, self._core.delete_place(path.split("/api/settings/places/", 1)[1]))
             else:
                 self._send_json(404, {"detail": "Not found"})
         except ApiError as exc:

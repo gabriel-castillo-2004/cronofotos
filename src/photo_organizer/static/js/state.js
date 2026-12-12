@@ -10,6 +10,7 @@ export const state = {
   page: 1,
   pageSize: 50,
   total: 0,
+  lastItems: [],
   searchQuery: "",
   tagsQuery: "",
   dateFrom: "",

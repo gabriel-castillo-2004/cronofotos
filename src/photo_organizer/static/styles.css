@@ -305,3 +305,10 @@ progress#progress-bar { width: 100%; height: 6px; border-radius: 999px; overflow
 .face-cluster-card img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
 .face-cluster-card.ignored { opacity: 0.5; }
 .face-cluster-btns { display: flex; gap: 0.25rem; }
+.export-summary-body { display: grid; gap: 0.45rem; font-size: 0.875rem; }
+.triage-modal { max-width: 720px; }
+.triage-stage { display: flex; justify-content: center; background: var(--bg); border-radius: 9px; padding: 0.5rem; }
+.triage-img { max-height: 52vh; max-width: 100%; border-radius: 6px; object-fit: contain; }
+.triage-controls-row, .triage-actions-row { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.triage-ym-label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; }
+.triage-ym-label input { width: 100px; }

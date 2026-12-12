@@ -10,6 +10,7 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
 
 from photo_organizer.api.schemas import (
+    CustomPlaceCreateRequest,
     FolderBrowseRequest,
     OpenDestinationRequest,
     SettingsUpdateRequest,
@@ -78,7 +79,30 @@ def _register_system_routes(app: FastAPI, core: _LocalAppCore) -> None:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
+def _register_places_routes(app: FastAPI, core: _LocalAppCore) -> None:
+    @app.get("/api/settings/places")
+    async def list_places() -> dict[str, Any]:
+        return await asyncio.to_thread(core.list_places)
+
+    @app.post("/api/settings/places")
+    async def add_place(payload: CustomPlaceCreateRequest) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(
+                core.add_place, payload.name, payload.lat, payload.lon, payload.radius_km
+            )
+        except ApiError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.delete("/api/settings/places/{place_id}")
+    async def delete_place(place_id: str) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(core.delete_place, place_id)
+        except ApiError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
 def register_health_routes(app: FastAPI, core: _LocalAppCore, static_dir: Path) -> None:
     """Register static SPA assets, /api/health, /api/settings, and OS folder routes."""
     _register_static_routes(app, static_dir)
     _register_system_routes(app, core)
+    _register_places_routes(app, core)
