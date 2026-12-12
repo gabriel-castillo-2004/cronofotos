@@ -327,18 +327,22 @@ progress#progress-bar { width: 100%; height: 6px; border-radius: 999px; overflow
 }
 .swipe-header {
   height: 52px; flex: 0 0 52px;
-  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .swipe-stats-group, .swipe-header-actions {
-  display: flex; align-items: center; gap: 0.45rem; flex-wrap: nowrap; min-width: 0;
+  display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0;
 }
+.swipe-stats-group { flex: 1 1 auto; overflow: hidden; }
+.swipe-header-actions { flex: 0 0 auto; }
 .swipe-progress-pill {
-  padding: 0.25rem 0.6rem; border-radius: 999px; font-size: 0.78rem; font-weight: 600;
-  background: rgba(255, 255, 255, 0.09); white-space: nowrap;
+  padding: 0.24rem 0.55rem; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
+  background: rgba(255, 255, 255, 0.09); white-space: nowrap; flex-shrink: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis;
 }
 .swipe-stat-badge {
-  padding: 0.22rem 0.5rem; border-radius: 999px; font-size: 0.76rem; font-weight: 700; white-space: nowrap;
+  padding: 0.22rem 0.45rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+  white-space: nowrap; flex-shrink: 0;
 }
 .swipe-stat-keep { background: rgba(22, 163, 74, 0.22); color: #4ade80; }
 .swipe-stat-discard { background: rgba(220, 38, 38, 0.22); color: #f87171; }
@@ -402,6 +406,12 @@ progress#progress-bar { width: 100%; height: 6px; border-radius: 999px; overflow
 .swipe-dock-discard { min-width: 118px; height: 52px; padding: 0 1rem; border-radius: 999px; background: #dc2626; }
 .swipe-dock-undo { width: 48px; height: 48px; border-radius: 999px; background: #334155; }
 .swipe-dock-keep { min-width: 128px; height: 52px; padding: 0 1.1rem; border-radius: 999px; background: #16a34a; }
+@media (max-width: 430px) {
+  .swipe-shell { padding: 0 0.45rem 0.55rem; }
+  .swipe-header, .swipe-stats-group, .swipe-header-actions { gap: 4px; }
+  .swipe-progress-pill, .swipe-stat-badge { font-size: 0.7rem; padding: 0.18rem 0.4rem; }
+  .swipe-header-actions .btn.small { padding: 0.28rem 0.48rem; font-size: 0.74rem; }
+}
 @media (hover: none) and (pointer: coarse) {
   .kbd-hint { display: none; }
 }

@@ -147,6 +147,7 @@ def undo_last_curation(
     item_dict = dict(row)
     item_dict["curation_status"] = "UNREVIEWED"
     item_dict["export_state"] = "EXPORTED" if prev_status == "QUARANTINED" else item_dict["export_state"]
+    item_dict["preview_url"] = f"/api/media/{item_dict['id']}/file"
     return {"restored": True, "previous_status": prev_status, "item": item_dict}
 
 
@@ -290,5 +291,5 @@ def get_curate_queue(
         "page": max(1, page),
         "page_size": max(1, page_size),
         "folders": folders,
-        "items": [dict(r) for r in rows],
+        "items": [{**dict(r), "preview_url": f"/api/media/{r['id']}/file"} for r in rows],
     }

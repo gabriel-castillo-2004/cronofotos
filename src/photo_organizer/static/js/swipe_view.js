@@ -19,12 +19,16 @@ function isVideoItem(item) {
   return VIDEO_EXTS.has(String(item?.ext || "").toLowerCase());
 }
 
+function mediaFileUrl(item) {
+  return item?.preview_url || `/api/media/${encodeURIComponent(item.id)}/file`;
+}
+
 function preloadNextImages() {
   for (let offset = 1; offset <= 3; offset += 1) {
     const next = swipeItems[swipeIndex + offset];
     if (next && !isVideoItem(next)) {
       const img = new Image();
-      img.src = `/api/thumbnails/${encodeURIComponent(next.id)}`;
+      img.src = mediaFileUrl(next);
     }
   }
 }
@@ -81,7 +85,7 @@ function renderSwipeCard() {
   if (isVideoItem(item)) {
     if (img) img.classList.add("hidden");
     if (video) {
-      video.src = `/api/media/${encodeURIComponent(item.id)}/file`;
+      video.src = mediaFileUrl(item);
       video.classList.remove("hidden");
       video.play().catch(() => {});
       if (audioBtn) {
@@ -97,7 +101,7 @@ function renderSwipeCard() {
       video.classList.add("hidden");
     }
     if (img) {
-      img.src = `/api/thumbnails/${encodeURIComponent(item.id)}`;
+      img.src = mediaFileUrl(item);
       img.alt = item.target_filename || item.id;
       img.classList.remove("hidden");
     }

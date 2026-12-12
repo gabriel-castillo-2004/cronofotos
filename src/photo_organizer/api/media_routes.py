@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import mimetypes
 from collections.abc import Callable
 from typing import Any
 
@@ -197,7 +198,8 @@ def register_media_routes(app: FastAPI, core: _LocalAppCore) -> None:
         path = await asyncio.to_thread(resolve_media_file_path, core.cfg.db_path, core.cfg, item_id)
         if path is None or not path.is_file():
             raise HTTPException(status_code=404, detail="Archivo multimedia no encontrado")
-        return FileResponse(path)
+        guessed, _ = mimetypes.guess_type(str(path))
+        return FileResponse(path, media_type=guessed or "application/octet-stream")
 
     _register_people_routes(app, core)
     _register_face_routes(app, core)

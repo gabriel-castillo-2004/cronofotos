@@ -179,6 +179,7 @@ def test_mod28_04_realtime_decisions_undo_and_apply_pending(tmp_path: Path) -> N
     q_with_kept = get_curate_queue(db_path, cfg, job_id="j2", include_kept=True)
     assert q_with_kept["total_items"] == 1
     assert q_with_kept["items"][0]["id"] == "a1"
+    assert q_with_kept["items"][0]["preview_url"] == "/api/media/a1/file"
 
     # Undo b1 (PENDING_QUARANTINE) -> back to UNREVIEWED
     undo1 = undo_last_curation(db_path, cfg, job_id="j2")
