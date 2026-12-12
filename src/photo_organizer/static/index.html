@@ -3,149 +3,72 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CronoFotos · Piloto Automático</title>
+    <title>CronoFotos · Organizador Local</title>
     <link rel="stylesheet" href="/static/styles.css" />
   </head>
-  <body>
+  <body data-stage="setup">
     <header class="topbar">
       <div class="brand">
         <h1>CronoFotos</h1>
         <span id="health-badges" class="badges"></span>
       </div>
       <div class="topbar-actions">
-        <button id="btn-theme" type="button" class="btn secondary small" aria-label="Cambiar tema claro u oscuro">Tema</button>
         <button id="btn-settings" type="button" class="btn secondary small">Configuración</button>
       </div>
     </header>
 
-    <section class="controls-panel" aria-label="Controles de Piloto Automático">
-      <div class="path-inputs">
-        <label class="path-field">
-          <span>Carpeta con fotos nuevas</span>
-          <div class="input-with-btn">
-            <input id="source-dir" type="text" placeholder="C:\Users\...\Takeout o Fotos" />
-            <button id="btn-browse-source" type="button" class="btn secondary small">Examinar...</button>
-          </div>
-        </label>
-        <label class="path-field">
-          <span>Mi Biblioteca Organizada</span>
-          <div class="input-with-btn">
-            <input id="dest-dir" type="text" placeholder="D:\Mi_Biblioteca_Organizada" />
-            <button id="btn-browse-dest" type="button" class="btn secondary small">Examinar...</button>
-          </div>
-        </label>
-        <div class="autopilot-cta">
-          <label class="checkbox-label discreet-check">
-            <input id="solo-primer-lote" type="checkbox" />
-            <span>Modo prueba (100 archivos)</span>
+    <section class="controls-panel" aria-label="Controles de organización">
+      <div id="setup-card" class="setup-card">
+        <div class="path-inputs">
+          <label class="path-field">
+            <span>Carpeta con fotos nuevas</span>
+            <div class="input-with-btn">
+              <input id="source-dir" type="text" placeholder="C:\Users\...\Takeout o Fotos" />
+              <button id="btn-browse-source" type="button" class="btn secondary small">Examinar...</button>
+            </div>
           </label>
-          <button id="btn-start" type="button" class="btn primary btn-autopilot">Organizar Automáticamente</button>
+          <label class="path-field">
+            <span>Mi Biblioteca Organizada</span>
+            <div class="input-with-btn">
+              <input id="dest-dir" type="text" placeholder="D:\Mi_Biblioteca_Organizada" />
+              <button id="btn-browse-dest" type="button" class="btn secondary small">Examinar...</button>
+            </div>
+          </label>
+          <div class="autopilot-cta">
+            <button id="btn-start" type="button" class="btn primary btn-autopilot">Organizar Automáticamente</button>
+            <button id="btn-change-folders" type="button" class="btn secondary small hidden">Cambiar carpetas</button>
+          </div>
         </div>
-      </div>
 
-      <div class="controls-subrow">
-        <details id="incremental-options" class="incremental-options">
-          <summary>Opciones incrementales</summary>
-          <div class="incremental-options-body">
+        <details id="setup-advanced" class="setup-advanced">
+          <summary>Opciones avanzadas</summary>
+          <div class="setup-advanced-body">
             <label class="checkbox-label discreet-check">
-              <input id="incremental-mode" type="checkbox" />
-              <span>Modo incremental (solo archivos nuevos)</span>
+              <input id="solo-primer-lote" type="checkbox" />
+              <span>Modo prueba (100 archivos)</span>
             </label>
-            <label class="incremental-index-label">
-              <span>Índice maestro previo (_cronofotos_index.json)</span>
-              <input id="master-index-path" type="text" placeholder="Opcional: ruta a _cronofotos_index.json o master_index.json" />
-            </label>
+            <details id="incremental-options" class="incremental-options">
+              <summary>Opciones incrementales</summary>
+              <div class="incremental-options-body">
+                <label class="checkbox-label discreet-check">
+                  <input id="incremental-mode" type="checkbox" />
+                  <span>Modo incremental (solo archivos nuevos)</span>
+                </label>
+                <label class="incremental-index-label">
+                  <span>Índice maestro previo (_cronofotos_index.json)</span>
+                  <input
+                    id="master-index-path"
+                    type="text"
+                    placeholder="Opcional: ruta a _cronofotos_index.json o master_index.json"
+                  />
+                </label>
+              </div>
+            </details>
           </div>
         </details>
-
-        <div class="action-toolbar">
-          <div class="primary-actions">
-            <details id="ai-menu" class="dropdown-menu">
-              <summary class="btn secondary small">✨ Mejorar con IA</summary>
-              <div class="dropdown-menu-body">
-                <button id="btn-ai-debate" type="button" class="menu-item">Debate IA (2 Agentes)</button>
-                <button id="btn-ai-optimize" type="button" class="menu-item">Optimizar Árbol con IA</button>
-                <button id="btn-ai-regenerate" type="button" class="menu-item">Regenerar nombres con IA</button>
-                <button id="btn-ai-debate-resume" type="button" class="menu-item" disabled>Reanudar Debate IA</button>
-              </div>
-            </details>
-
-            <details id="more-options-menu" class="dropdown-menu">
-              <summary class="btn secondary small">⋯ Más opciones</summary>
-              <div class="dropdown-menu-body dropdown-menu-wide">
-                <button id="btn-export-plan" type="button" class="menu-item">Exportar Plan (.json)</button>
-                <button id="btn-import-plan" type="button" class="menu-item">Importar Plan (.json)</button>
-                <input id="import-plan-file" type="file" accept=".json,application/json" class="hidden" />
-                <button id="btn-refine-tree" type="button" class="menu-item">Refinar árbol ya exportado</button>
-                <details id="advanced-menu" class="advanced-menu">
-                  <summary>Ajustes avanzados</summary>
-                  <div class="advanced-body">
-                    <div class="advanced-row">
-                      <div class="scan-buttons">
-                        <button id="btn-pause" type="button" class="btn small" disabled>Pausar</button>
-                        <button id="btn-resume" type="button" class="btn small" disabled>Reanudar</button>
-                      </div>
-                      <div class="batch-controls">
-                        <label class="batch-size-label">
-                          Tamaño de lote
-                          <select id="batch-size">
-                            <option value="50">50</option>
-                            <option value="100" selected>100</option>
-                            <option value="250">250</option>
-                            <option value="500">500</option>
-                          </select>
-                        </label>
-                        <label class="batch-size-label">
-                          Umbral (h)
-                          <input id="time-gap-hours" type="number" min="0.5" max="168" step="0.5" value="4" style="width:60px" />
-                        </label>
-                        <label class="batch-size-label">
-                          GPS (km)
-                          <input id="gps-distance-km" type="number" min="1" max="500" step="1" value="25" style="width:60px" />
-                        </label>
-                      </div>
-                    </div>
-                    <div class="advanced-row">
-                      <span class="muted">Edición manual del árbol:</span>
-                      <div class="folder-actions">
-                        <button id="btn-rename-folder" type="button" class="btn small">Renombrar</button>
-                        <button id="btn-merge-folder" type="button" class="btn small">Fusionar</button>
-                        <button id="btn-split-folder" type="button" class="btn small">Dividir</button>
-                        <button id="btn-create-folder" type="button" class="btn small">Nueva carpeta</button>
-                      </div>
-                    </div>
-                    <div class="batch-summary-line muted">
-                      Progreso por lotes (<span id="batch-summary-count">0 lotes</span>)
-                    </div>
-                    <div id="batch-list" class="batch-list"></div>
-                  </div>
-                </details>
-              </div>
-            </details>
-
-            <span id="ai-debate-progress" class="badge muted-badge hidden"></span>
-            <button id="btn-ai-cancel-run" type="button" class="btn small hidden">Cancelar IA</button>
-            <button id="btn-open-dest" type="button" class="btn secondary small hidden">Abrir carpeta destino</button>
-            <button id="btn-export" type="button" class="btn small" disabled>Aplicar y Exportar Árbol</button>
-          </div>
-        </div>
       </div>
 
-      <section id="ai-optimizer-panel" class="ai-optimizer-panel hidden" aria-label="Optimizar Árbol con IA">
-        <div class="ai-optimizer-header">
-          <div>
-            <strong>✨ Optimizar Árbol con IA (Análisis Visual y Estructural)</strong>
-            <span id="ai-optimizer-engine" class="badge muted-badge"></span>
-          </div>
-          <div class="ai-optimizer-actions">
-            <button id="btn-ai-apply-suggestions" type="button" class="btn primary small">Aplicar sugerencias seleccionadas</button>
-            <button id="btn-ai-close-panel" type="button" class="btn small">Cerrar</button>
-          </div>
-        </div>
-        <div id="ai-suggestions-list" class="ai-suggestions-list"></div>
-      </section>
-
-      <div class="progress-wrap" role="status" aria-live="polite">
+      <div id="progress-panel" class="progress-wrap is-hidden" role="status" aria-live="polite">
         <div class="progress-stepper-row">
           <div class="phase-steps" aria-label="Progreso por fases">
             <span class="phase-step active" data-phase="1">1. Duplicados</span>
@@ -167,56 +90,82 @@
             <span class="counter-chip">Nuevas: <strong id="cnt-new">0</strong></span>
             <span class="counter-chip">Duplicadas omitidas: <strong id="cnt-dups">0</strong></span>
             <span class="counter-chip">Capturas separadas: <strong id="cnt-screenshots">0</strong></span>
-            <span id="cnt-placeholders-chip" class="counter-chip hidden">Solo en la nube (OneDrive): <strong id="cnt-placeholders">0</strong></span>
+            <span id="cnt-placeholders-chip" class="counter-chip hidden"
+              >Solo en la nube (OneDrive): <strong id="cnt-placeholders">0</strong></span
+            >
             <span id="progress-stats" class="counter-stat muted">0 / 0 archivos · 0.0 archivos/s</span>
           </div>
-          <details id="activity-log-panel" class="activity-panel">
-            <summary>
-              <span class="activity-title">Actividad en vivo</span>
-              <span id="activity-latest" class="activity-latest muted">En espera</span>
-            </summary>
-            <ul id="activity-log" class="activity-log"></ul>
-          </details>
+          <div class="scan-buttons">
+            <button id="btn-pause" type="button" class="btn secondary small" disabled>Pausar</button>
+            <button id="btn-resume" type="button" class="btn secondary small" disabled>Reanudar</button>
+          </div>
         </div>
+        <details id="activity-log-panel" class="activity-panel">
+          <summary>
+            <span class="activity-title">Actividad en vivo</span>
+            <span id="activity-latest" class="activity-latest muted">En espera</span>
+          </summary>
+          <ul id="activity-log" class="activity-log"></ul>
+        </details>
       </div>
+
+      <section id="ai-optimizer-panel" class="ai-optimizer-panel hidden" aria-label="Optimizar Árbol con IA">
+        <div class="ai-optimizer-header">
+          <div>
+            <strong>✨ Optimizar Árbol con IA</strong>
+            <span id="ai-optimizer-engine" class="badge muted-badge"></span>
+          </div>
+          <div class="ai-optimizer-actions">
+            <button id="btn-ai-apply-suggestions" type="button" class="btn primary small">
+              Aplicar sugerencias seleccionadas
+            </button>
+            <button id="btn-ai-close-panel" type="button" class="btn secondary small">Cerrar</button>
+          </div>
+        </div>
+        <div id="ai-suggestions-list" class="ai-suggestions-list"></div>
+      </section>
 
       <div id="result-toast" class="toast-banner hidden" role="status" aria-live="polite"></div>
     </section>
 
-    <main class="workspace">
+    <main id="workspace-main" class="workspace is-hidden">
       <aside class="tree-pane" role="region" aria-label="Árbol de carpetas propuesto">
-        <div id="smart-albums-section" class="smart-albums-section" aria-label="Álbumes inteligentes">
-          <div class="smart-albums-header">
-            <h3>Álbumes inteligentes</h3>
-          </div>
-          <ul id="smart-albums-list" class="smart-albums-list" role="list" aria-label="Álbumes inteligentes guardados"></ul>
-        </div>
         <div class="pane-header tree-pane-header">
           <h2>Árbol Propuesto</h2>
-          <input
-            id="folder-filter-input"
-            type="search"
-            class="folder-filter-input"
-            placeholder="Filtrar carpetas..."
-            aria-label="Filtrar carpetas"
-          />
+          <details id="recluster-popover" class="popover-menu">
+            <summary class="btn secondary small">Ajustar agrupación ⚙</summary>
+            <div id="recluster-bar" class="popover-body recluster-bar">
+              <label class="recluster-field">
+                <span>Ventana (h)</span>
+                <input id="recluster-hours" type="number" min="1" max="168" step="1" value="24" />
+              </label>
+              <label class="recluster-check">
+                <input id="recluster-separate" type="checkbox" checked />
+                <span>Separar capturas/redes</span>
+              </label>
+              <label class="recluster-check">
+                <input id="recluster-preserve" type="checkbox" checked />
+                <span>Preservar manuales</span>
+              </label>
+              <button id="btn-recluster-tree" type="button" class="btn primary small">Re-generar árbol</button>
+            </div>
+          </details>
         </div>
-        <div id="recluster-bar" class="recluster-bar">
-          <label class="recluster-field">
-            Ventana (h)
-            <input id="recluster-hours" type="number" min="1" max="168" step="1" value="24" />
-          </label>
-          <label class="recluster-check">
-            <input id="recluster-separate" type="checkbox" checked />
-            <span>Separar capturas/redes</span>
-          </label>
-          <label class="recluster-check">
-            <input id="recluster-preserve" type="checkbox" checked />
-            <span>Preservar manuales</span>
-          </label>
-          <button id="btn-recluster-tree" type="button" class="btn primary small">Re-generar árbol</button>
-        </div>
+
+        <input
+          id="folder-filter-input"
+          type="search"
+          class="folder-filter-input"
+          placeholder="Filtrar carpetas..."
+          aria-label="Filtrar carpetas"
+        />
+
         <ul id="folder-list" class="folder-list" role="tree" aria-label="Carpetas"></ul>
+
+        <details id="smart-albums-section" class="smart-albums-section" aria-label="Álbumes inteligentes">
+          <summary class="smart-albums-header">Álbumes inteligentes</summary>
+          <ul id="smart-albums-list" class="smart-albums-list" role="list" aria-label="Álbumes inteligentes guardados"></ul>
+        </details>
       </aside>
 
       <div
@@ -229,19 +178,75 @@
       ></div>
 
       <section class="items-pane" role="region" aria-label="Elementos de la carpeta">
-        <div class="pane-header">
+        <div class="pane-header curate-topbar">
           <div class="items-title-group">
             <h2 id="current-folder-title">Elementos</h2>
-            <button id="btn-clear-folder-filter" type="button" class="btn small hidden">× Ver todos</button>
+            <button id="btn-clear-folder-filter" type="button" class="btn secondary small hidden">× Ver todos</button>
           </div>
-          <div class="pagination">
-            <button id="btn-prev-page" type="button" class="btn small">Anterior</button>
-            <span id="page-info" aria-live="polite">Página 1</span>
-            <button id="btn-next-page" type="button" class="btn small">Siguiente</button>
+          <div class="curate-actions">
+            <details id="ai-menu" class="dropdown-menu">
+              <summary class="btn secondary small">✨ Mejorar con IA</summary>
+              <div class="dropdown-menu-body">
+                <button id="btn-ai-debate" type="button" class="menu-item">Debate IA (2 Agentes)</button>
+                <button id="btn-ai-optimize" type="button" class="menu-item">Optimizar Árbol con IA</button>
+                <button id="btn-ai-regenerate" type="button" class="menu-item">Regenerar nombres con IA</button>
+                <button id="btn-ai-debate-resume" type="button" class="menu-item" disabled>Reanudar Debate IA</button>
+              </div>
+            </details>
+
+            <details id="more-options-menu" class="dropdown-menu">
+              <summary class="btn secondary small">⋯ Más opciones</summary>
+              <div class="dropdown-menu-body dropdown-menu-wide">
+                <button id="btn-export-plan" type="button" class="menu-item">Exportar Plan (.json)</button>
+                <button id="btn-import-plan" type="button" class="menu-item">Importar Plan (.json)</button>
+                <input id="import-plan-file" type="file" accept=".json,application/json" class="hidden" />
+                <button id="btn-refine-tree" type="button" class="menu-item">Refinar árbol ya exportado</button>
+                <details id="advanced-menu" class="advanced-menu">
+                  <summary>Ajustes avanzados</summary>
+                  <div class="advanced-body">
+                    <div class="batch-controls">
+                      <label class="batch-size-label">
+                        Tamaño de lote
+                        <select id="batch-size">
+                          <option value="50">50</option>
+                          <option value="100" selected>100</option>
+                          <option value="250">250</option>
+                          <option value="500">500</option>
+                        </select>
+                      </label>
+                      <label class="batch-size-label">
+                        Umbral (h)
+                        <input id="time-gap-hours" type="number" min="0.5" max="168" step="0.5" value="4" />
+                      </label>
+                      <label class="batch-size-label">
+                        GPS (km)
+                        <input id="gps-distance-km" type="number" min="1" max="500" step="1" value="25" />
+                      </label>
+                    </div>
+                    <div class="folder-actions">
+                      <button id="btn-rename-folder" type="button" class="btn secondary small">Renombrar</button>
+                      <button id="btn-merge-folder" type="button" class="btn secondary small">Fusionar</button>
+                      <button id="btn-split-folder" type="button" class="btn secondary small">Dividir</button>
+                      <button id="btn-create-folder" type="button" class="btn secondary small">Nueva carpeta</button>
+                    </div>
+                    <div class="batch-summary-line muted">
+                      Lotes (<span id="batch-summary-count">0 lotes</span>)
+                    </div>
+                    <div id="batch-list" class="batch-list"></div>
+                  </div>
+                </details>
+              </div>
+            </details>
+
+            <span id="ai-debate-progress" class="badge muted-badge hidden"></span>
+            <button id="btn-ai-cancel-run" type="button" class="btn secondary small hidden">Cancelar IA</button>
+            <button id="btn-open-dest" type="button" class="btn secondary small hidden" title="Abrir carpeta destino">Abrir carpeta en Explorador</button>
+            <button id="btn-export" type="button" class="btn small" disabled>Aplicar y Exportar Árbol</button>
           </div>
         </div>
-        <div id="filter-bar" class="filter-bar" aria-label="Filtros combinados">
-          <div class="filter-row">
+
+        <div id="filter-bar" class="filter-bar is-hidden" aria-label="Búsqueda y filtros">
+          <div class="unified-search-row">
             <input
               id="filter-search"
               type="search"
@@ -249,51 +254,64 @@
               placeholder="Buscar por texto, lugar o archivo..."
               aria-label="Buscar elementos"
             />
-            <input
-              id="filter-tags"
-              type="text"
-              class="filter-tags-input"
-              placeholder="Etiquetas (ej. playa,familia)"
-              aria-label="Filtrar por etiquetas"
-            />
-            <div class="filter-date-group">
-              <label class="filter-date-label">
-                <span>Desde</span>
-                <input id="filter-date-from" type="date" class="filter-date-input" aria-label="Fecha desde" />
-              </label>
-              <label class="filter-date-label">
-                <span>Hasta</span>
-                <input id="filter-date-to" type="date" class="filter-date-input" aria-label="Fecha hasta" />
-              </label>
-            </div>
-            <button id="btn-save-smart-album" type="button" class="btn secondary small">
-              Guardar como álbum inteligente
-            </button>
-            <button id="btn-clear-filters" type="button" class="btn small hidden">Limpiar filtros</button>
-          </div>
-          <div class="filter-chips" role="group" aria-label="Filtros rápidos">
-            <button type="button" class="chip" data-filter-orientation="landscape">Horizontal</button>
-            <button type="button" class="chip" data-filter-orientation="portrait">Vertical</button>
-            <button type="button" class="chip" data-filter-orientation="square">Cuadrada</button>
-            <button type="button" class="chip" data-filter-tag="familia">familia</button>
-            <button type="button" class="chip" data-filter-tag="playa">playa</button>
-            <button type="button" class="chip" data-filter-tag="captura">captura</button>
-            <button type="button" class="chip" data-filter-date-preset="this_year">Este año</button>
+            <details id="filters-popover" class="popover-menu">
+              <summary class="btn secondary small">Filtros</summary>
+              <div class="popover-body filters-popover-body">
+                <input
+                  id="filter-tags"
+                  type="text"
+                  class="filter-tags-input"
+                  placeholder="Etiquetas (ej. playa,familia)"
+                  aria-label="Filtrar por etiquetas"
+                />
+                <div class="filter-date-group">
+                  <label class="filter-date-label">
+                    <span>Desde</span>
+                    <input id="filter-date-from" type="date" class="filter-date-input" aria-label="Fecha desde" />
+                  </label>
+                  <label class="filter-date-label">
+                    <span>Hasta</span>
+                    <input id="filter-date-to" type="date" class="filter-date-input" aria-label="Fecha hasta" />
+                  </label>
+                </div>
+                <div class="filter-chips" role="group" aria-label="Filtros rápidos">
+                  <button type="button" class="chip" data-filter-orientation="landscape">Horizontal</button>
+                  <button type="button" class="chip" data-filter-orientation="portrait">Vertical</button>
+                  <button type="button" class="chip" data-filter-orientation="square">Cuadrada</button>
+                  <button type="button" class="chip" data-filter-tag="familia">familia</button>
+                  <button type="button" class="chip" data-filter-tag="playa">playa</button>
+                  <button type="button" class="chip" data-filter-tag="captura">captura</button>
+                  <button type="button" class="chip" data-filter-date-preset="this_year">Este año</button>
+                </div>
+                <button id="btn-save-smart-album" type="button" class="btn secondary small">
+                  Guardar como álbum inteligente
+                </button>
+              </div>
+            </details>
+            <button id="btn-clear-filters" type="button" class="btn secondary small hidden">Limpiar filtros</button>
           </div>
         </div>
+
         <div id="items-grid" class="items-grid" role="list" aria-label="Miniaturas de elementos">
           <div class="empty-state">
             <h3>Aún no hay elementos escaneados</h3>
-            <p>Selecciona tu <strong>Carpeta con fotos nuevas</strong> y <strong>Mi Biblioteca Organizada</strong> arriba, y pulsa <strong>Organizar Automáticamente</strong>.</p>
             <p class="empty-state-note muted">Tus archivos originales nunca se modifican ni se eliminan.</p>
           </div>
         </div>
+
+        <div class="pagination">
+          <button id="btn-prev-page" type="button" class="btn secondary small">Anterior</button>
+          <span id="page-info" aria-live="polite">Página 1</span>
+          <button id="btn-next-page" type="button" class="btn secondary small">Siguiente</button>
+        </div>
       </section>
 
-      <aside id="preview-pane" class="preview-pane hidden" role="region" aria-label="Vista previa y metadatos" aria-live="polite">
+      <aside id="preview-pane" class="preview-pane hidden" role="region" aria-label="Vista previa y metadatos">
         <div class="pane-header">
           <h2>Vista Previa</h2>
-          <button id="btn-close-preview" type="button" class="btn small secondary" aria-label="Cerrar vista previa">× Cerrar</button>
+          <button id="btn-close-preview" type="button" class="btn small secondary" aria-label="Cerrar vista previa">
+            × Cerrar
+          </button>
         </div>
         <div id="preview-box" class="preview-box">
           <p class="muted">Selecciona un elemento para ver su miniatura y metadatos.</p>
@@ -303,7 +321,13 @@
 
     <dialog id="settings-modal" class="modal">
       <form id="settings-form" method="dialog">
-        <h3>Configuración Local</h3>
+        <div class="modal-header-row">
+          <h3>Configuración Local</h3>
+          <button id="btn-theme" type="button" class="btn secondary small" aria-label="Cambiar tema claro u oscuro">
+            Tema: Oscuro
+          </button>
+        </div>
+        <div id="settings-health-detail" class="badges settings-health-detail"></div>
         <label>
           Ruta ExifTool (opcional)
           <input id="cfg-exiftool" type="text" placeholder="exiftool.exe" />
@@ -326,21 +350,19 @@
         </label>
         <section class="people-section" aria-label="Personas Clave">
           <h4>Personas Clave (Reconocimiento en carpetas)</h4>
-          <p class="muted" style="font-size:0.82rem;margin:0 0 0.5rem;">
-            Sube fotos de referencia (ej. Yo (ancla), Mamá, Papá, Pareja) para identificarlas al nombrar carpetas.
-          </p>
-          <div class="people-add-row" style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.5rem;">
-            <input id="person-label" type="text" placeholder="Etiqueta (ej. Mamá)" style="flex:1;min-width:130px;" />
-            <input id="person-file" type="file" accept=".jpg,.jpeg,.png,.webp,image/*" style="flex:1;min-width:160px;" />
+          <p class="muted" style="font-size:0.8rem;margin:0;">Sube fotos de referencia (ej. Yo (ancla), Mamá, Papá).</p>
+          <div class="people-add-row">
+            <input id="person-label" type="text" placeholder="Etiqueta (ej. Mamá)" />
+            <input id="person-file" type="file" accept=".jpg,.jpeg,.png,.webp,image/*" />
             <button id="btn-add-person" type="button" class="btn secondary small">Agregar</button>
           </div>
-          <div id="people-list" class="people-list" style="display:flex;flex-wrap:wrap;gap:0.5rem;"></div>
-          <div class="frequent-faces-block" style="margin-top:0.75rem;padding-top:0.65rem;border-top:1px solid var(--border, #334155);">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
-              <h4 style="margin:0;">👥 Personas Frecuentes (Lista blanca)</h4>
+          <div id="people-list" class="people-list"></div>
+          <div class="frequent-faces-block">
+            <div class="frequent-faces-header">
+              <h4>👥 Personas Frecuentes (Lista blanca)</h4>
               <button id="btn-discover-faces" type="button" class="btn secondary small">Detectar rostros frecuentes</button>
             </div>
-            <span id="faces-discover-status" class="muted" style="display:block;font-size:0.8rem;margin-top:0.25rem;"></span>
+            <span id="faces-discover-status" class="muted"></span>
             <div id="face-clusters-grid" class="face-clusters-grid"></div>
           </div>
         </section>
@@ -362,6 +384,6 @@
       </div>
     </dialog>
 
-    <script type="module" src="/static/app.js"></script>
+    <script type="module" src="/static/js/app.js"></script>
   </body>
 </html>

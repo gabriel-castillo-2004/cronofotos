@@ -161,6 +161,28 @@ def _handle_post_api(core: _LocalAppCore, path: str, body: dict[str, Any]) -> An
     return handler() if handler is not None else _handle_post_tree_or_ai(core, path, body)
 
 
+def _serve_static_path(handler: Any, static_dir: Path, path: str) -> bool:
+    if path in _STATIC_MAP:
+        fn, ct = _STATIC_MAP[path]
+        handler._send_bytes(200, ct, (static_dir / fn).read_bytes())
+        return True
+    if path.startswith("/static/"):
+        rel = path[len("/static/") :]
+        base = static_dir.resolve()
+        cand = (base / rel).resolve()
+        if cand.is_file() and cand.is_relative_to(base):
+            ext = cand.suffix.lower()
+            ct = {
+                ".js": "application/javascript; charset=utf-8",
+                ".css": "text/css; charset=utf-8",
+                ".html": "text/html; charset=utf-8",
+                ".svg": "image/svg+xml",
+            }.get(ext, "application/octet-stream")
+            handler._send_bytes(200, ct, cand.read_bytes())
+            return True
+    return False
+
+
 def _dispatch_get(
     handler: Any,
     core: _LocalAppCore,
@@ -168,9 +190,7 @@ def _dispatch_get(
     path: str,
     qs: dict[str, list[str]],
 ) -> None:
-    if path in _STATIC_MAP:
-        fn, ct = _STATIC_MAP[path]
-        handler._send_bytes(200, ct, (static_dir / fn).read_bytes())
+    if _serve_static_path(handler, static_dir, path):
         return
     if path == "/api/events":
         handler._send_bytes(200, "text/event-stream", f"data: {json.dumps(core.scan_status())}\n\n".encode("utf-8"))

@@ -39,6 +39,8 @@ STATIC_DIR = SRC_DIR / "photo_organizer" / "static"
 
 
 def _read_static(name: str) -> str:
+    if name == "app.js" and not (STATIC_DIR / name).exists():
+        return "\n".join(p.read_text(encoding="utf-8") for p in sorted((STATIC_DIR / "js").glob("*.js")))
     return (STATIC_DIR / name).read_text(encoding="utf-8")
 
 
