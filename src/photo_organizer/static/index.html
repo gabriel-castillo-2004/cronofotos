@@ -184,6 +184,12 @@
 
     <main class="workspace">
       <aside class="tree-pane" role="region" aria-label="Árbol de carpetas propuesto">
+        <div id="smart-albums-section" class="smart-albums-section" aria-label="Álbumes inteligentes">
+          <div class="smart-albums-header">
+            <h3>Álbumes inteligentes</h3>
+          </div>
+          <ul id="smart-albums-list" class="smart-albums-list" role="list" aria-label="Álbumes inteligentes guardados"></ul>
+        </div>
         <div class="pane-header tree-pane-header">
           <h2>Árbol Propuesto</h2>
           <input
@@ -216,6 +222,47 @@
             <button id="btn-prev-page" type="button" class="btn small">Anterior</button>
             <span id="page-info" aria-live="polite">Página 1</span>
             <button id="btn-next-page" type="button" class="btn small">Siguiente</button>
+          </div>
+        </div>
+        <div id="filter-bar" class="filter-bar" aria-label="Filtros combinados">
+          <div class="filter-row">
+            <input
+              id="filter-search"
+              type="search"
+              class="filter-search-input"
+              placeholder="Buscar por texto, lugar o archivo..."
+              aria-label="Buscar elementos"
+            />
+            <input
+              id="filter-tags"
+              type="text"
+              class="filter-tags-input"
+              placeholder="Etiquetas (ej. playa,familia)"
+              aria-label="Filtrar por etiquetas"
+            />
+            <div class="filter-date-group">
+              <label class="filter-date-label">
+                <span>Desde</span>
+                <input id="filter-date-from" type="date" class="filter-date-input" aria-label="Fecha desde" />
+              </label>
+              <label class="filter-date-label">
+                <span>Hasta</span>
+                <input id="filter-date-to" type="date" class="filter-date-input" aria-label="Fecha hasta" />
+              </label>
+            </div>
+            <button id="btn-save-smart-album" type="button" class="btn secondary small">
+              Guardar como álbum inteligente
+            </button>
+            <button id="btn-clear-filters" type="button" class="btn small hidden">Limpiar filtros</button>
+          </div>
+          <div class="filter-chips" role="group" aria-label="Filtros rápidos">
+            <button type="button" class="chip" data-filter-orientation="landscape">Horizontal</button>
+            <button type="button" class="chip" data-filter-orientation="portrait">Vertical</button>
+            <button type="button" class="chip" data-filter-orientation="square">Cuadrada</button>
+            <button type="button" class="chip" data-filter-tag="familia">familia</button>
+            <button type="button" class="chip" data-filter-tag="playa">playa</button>
+            <button type="button" class="chip" data-filter-tag="captura">captura</button>
+            <button type="button" class="chip" data-filter-date-preset="this_year">Este año</button>
           </div>
         </div>
         <div id="items-grid" class="items-grid" role="list" aria-label="Miniaturas de elementos">

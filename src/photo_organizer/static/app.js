@@ -11,6 +11,16 @@ const state = {
   items: [],
   sse: null,
   lastLoggedPlaceholders: 0,
+  filters: {
+    q: "",
+    tags: "",
+    date_from: "",
+    date_to: "",
+    orientation: "",
+  },
+  smartAlbums: [],
+  activeSmartAlbumId: null,
+  searchDebounceTimer: null,
 };
 
 const STATUS_LABELS = {
@@ -303,21 +313,160 @@ function parseFolderHierarchy(folderPath) {
   };
 }
 
-async function loadTree() {
+function hasActiveFilters() {
+  const f = state.filters || {};
+  return Boolean(
+    (f.q && f.q.trim()) ||
+      (f.tags && f.tags.trim()) ||
+      (f.date_from && f.date_from.trim()) ||
+      (f.date_to && f.date_to.trim()) ||
+      (f.orientation && f.orientation.trim())
+  );
+}
+
+function syncFilterUI() {
+  const f = state.filters || {};
+  if ($("filter-search")) $("filter-search").value = f.q || "";
+  if ($("filter-tags")) $("filter-tags").value = f.tags || "";
+  if ($("filter-date-from")) $("filter-date-from").value = f.date_from || "";
+  if ($("filter-date-to")) $("filter-date-to").value = f.date_to || "";
+
+  document.querySelectorAll(".chip[data-filter-orientation]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.filterOrientation === (f.orientation || ""));
+  });
+
+  const activeTags = new Set(
+    String(f.tags || "")
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  document.querySelectorAll(".chip[data-filter-tag]").forEach((btn) => {
+    const tag = String(btn.dataset.filterTag || "").toLowerCase();
+    btn.classList.toggle("active", activeTags.has(tag));
+  });
+
+  const year = String(new Date().getFullYear());
+  const isThisYear = f.date_from === `${year}-01-01` && f.date_to === `${year}-12-31`;
+  document.querySelectorAll(".chip[data-filter-date-preset='this_year']").forEach((btn) => {
+    btn.classList.toggle("active", isThisYear);
+  });
+
+  if ($("btn-clear-filters")) {
+    $("btn-clear-filters").classList.toggle(
+      "hidden",
+      !hasActiveFilters() && !state.activeSmartAlbumId
+    );
+  }
+}
+
+async function loadSmartAlbums() {
+  try {
+    const params = new URLSearchParams();
+    if (state.jobId) params.set("job_id", state.jobId);
+    const qs = params.toString();
+    const data = await api(`/api/smart-albums${qs ? `?${qs}` : ""}`);
+    state.smartAlbums = data.albums || data.smart_albums || [];
+    renderSmartAlbums();
+  } catch (err) {
+    // Non-fatal if server doesn't have albums yet
+  }
+}
+
+function renderSmartAlbums() {
+  const list = $("smart-albums-list");
+  if (!list) return;
+  list.innerHTML = "";
+  const albums = state.smartAlbums || [];
+  if (albums.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "smart-album-empty muted";
+    empty.textContent = "Sin álbumes guardados";
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const album of albums) {
+    const li = document.createElement("li");
+    li.className = "smart-album-item";
+    if (state.activeSmartAlbumId === album.id) {
+      li.classList.add("active");
+    }
+    li.dataset.albumId = album.id;
+
+    const selectBtn = document.createElement("button");
+    selectBtn.type = "button";
+    selectBtn.className = "smart-album-btn";
+    selectBtn.innerHTML = `<span class="smart-album-icon"></span><span class="smart-album-name"></span><span class="smart-album-count"></span>`;
+    selectBtn.querySelector(".smart-album-icon").textContent = album.icon || "📁";
+    selectBtn.querySelector(".smart-album-name").textContent = album.name;
+    selectBtn.querySelector(".smart-album-count").textContent = String(album.count ?? 0);
+    selectBtn.onclick = () => {
+      const filters = album.filters || {};
+      state.activeSmartAlbumId = album.id;
+      state.selectedFolder = filters.folder || null;
+      state.filters = {
+        q: filters.q || "",
+        tags: filters.tags || "",
+        date_from: filters.date_from || "",
+        date_to: filters.date_to || "",
+        orientation: filters.orientation || "",
+      };
+      state.page = 1;
+      syncFilterUI();
+      renderSmartAlbums();
+      loadTree();
+    };
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "smart-album-delete";
+    delBtn.title = "Eliminar álbum inteligente";
+    delBtn.setAttribute("aria-label", `Eliminar ${album.name}`);
+    delBtn.textContent = "×";
+    delBtn.onclick = async (e) => {
+      e.stopPropagation();
+      try {
+        await api(`/api/smart-albums/${encodeURIComponent(album.id)}`, "DELETE");
+        if (state.activeSmartAlbumId === album.id) {
+          state.activeSmartAlbumId = null;
+        }
+        await loadSmartAlbums();
+      } catch (err) {
+        showToast(`No se pudo eliminar álbum: ${err.message}`, "warn");
+      }
+    };
+
+    li.appendChild(selectBtn);
+    li.appendChild(delBtn);
+    list.appendChild(li);
+  }
+}
+
+function buildTreeQueryParams() {
   const params = new URLSearchParams({
     page: String(state.page),
     page_size: String(state.pageSize),
   });
   if (state.jobId) params.set("job_id", state.jobId);
   if (state.selectedFolder) params.set("folder", state.selectedFolder);
+  if (state.filters?.q?.trim()) params.set("q", state.filters.q.trim());
+  if (state.filters?.tags?.trim()) params.set("tags", state.filters.tags.trim());
+  if (state.filters?.date_from?.trim()) params.set("date_from", state.filters.date_from.trim());
+  if (state.filters?.date_to?.trim()) params.set("date_to", state.filters.date_to.trim());
+  if (state.filters?.orientation?.trim()) params.set("orientation", state.filters.orientation.trim());
+  return params;
+}
 
-  const data = await api(`/api/tree?${params.toString()}`);
+async function loadTree() {
+  const data = await api(`/api/tree?${buildTreeQueryParams().toString()}`);
   state.totalItems = data.total || 0;
   state.items = data.items || [];
   state.folders = data.folders || [];
   const folderItemSum = state.folders.reduce((acc, f) => acc + Number(f.count || 0), 0);
   state.treeItemCount = Math.max(state.totalItems, folderItemSum);
   updateExportButtonState();
+  loadSmartAlbums();
 
   const renderFolderTree = () => {
     const folderList = $("folder-list");
@@ -1511,6 +1660,144 @@ function bindEvents() {
     };
   }
 
+  const scheduleDebouncedSearch = () => {
+    if (state.searchDebounceTimer) {
+      clearTimeout(state.searchDebounceTimer);
+    }
+    state.searchDebounceTimer = setTimeout(() => {
+      state.page = 1;
+      state.activeSmartAlbumId = null;
+      syncFilterUI();
+      loadTree();
+    }, 250);
+  };
+
+  if ($("filter-search")) {
+    $("filter-search").addEventListener("input", (e) => {
+      state.filters.q = e.target.value || "";
+      scheduleDebouncedSearch();
+    });
+  }
+
+  if ($("filter-tags")) {
+    $("filter-tags").addEventListener("input", (e) => {
+      state.filters.tags = e.target.value || "";
+      scheduleDebouncedSearch();
+    });
+  }
+
+  if ($("filter-date-from")) {
+    $("filter-date-from").addEventListener("change", (e) => {
+      state.filters.date_from = e.target.value || "";
+      state.activeSmartAlbumId = null;
+      state.page = 1;
+      syncFilterUI();
+      loadTree();
+    });
+  }
+
+  if ($("filter-date-to")) {
+    $("filter-date-to").addEventListener("change", (e) => {
+      state.filters.date_to = e.target.value || "";
+      state.activeSmartAlbumId = null;
+      state.page = 1;
+      syncFilterUI();
+      loadTree();
+    });
+  }
+
+  document.querySelectorAll(".chip[data-filter-orientation]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const val = btn.dataset.filterOrientation || "";
+      state.filters.orientation = state.filters.orientation === val ? "" : val;
+      state.activeSmartAlbumId = null;
+      state.page = 1;
+      syncFilterUI();
+      loadTree();
+    });
+  });
+
+  document.querySelectorAll(".chip[data-filter-tag]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tag = String(btn.dataset.filterTag || "").trim();
+      const parts = String(state.filters.tags || "")
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const idx = parts.findIndex((t) => t.toLowerCase() === tag.toLowerCase());
+      if (idx >= 0) {
+        parts.splice(idx, 1);
+      } else if (tag) {
+        parts.push(tag);
+      }
+      state.filters.tags = parts.join(",");
+      state.activeSmartAlbumId = null;
+      state.page = 1;
+      syncFilterUI();
+      loadTree();
+    });
+  });
+
+  document.querySelectorAll(".chip[data-filter-date-preset='this_year']").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const year = String(new Date().getFullYear());
+      const start = `${year}-01-01`;
+      const end = `${year}-12-31`;
+      if (state.filters.date_from === start && state.filters.date_to === end) {
+        state.filters.date_from = "";
+        state.filters.date_to = "";
+      } else {
+        state.filters.date_from = start;
+        state.filters.date_to = end;
+      }
+      state.activeSmartAlbumId = null;
+      state.page = 1;
+      syncFilterUI();
+      loadTree();
+    });
+  });
+
+  if ($("btn-clear-filters")) {
+    $("btn-clear-filters").onclick = () => {
+      state.filters = { q: "", tags: "", date_from: "", date_to: "", orientation: "" };
+      state.activeSmartAlbumId = null;
+      state.selectedFolder = null;
+      state.page = 1;
+      syncFilterUI();
+      renderSmartAlbums();
+      loadTree();
+    };
+  }
+
+  if ($("btn-save-smart-album")) {
+    $("btn-save-smart-album").onclick = async () => {
+      const defaultName = state.filters.q || state.filters.tags || state.filters.orientation || "Mi álbum inteligente";
+      const name = window.prompt("Nombre del álbum inteligente:", defaultName);
+      if (!name || !name.trim()) return;
+      const filters = {};
+      if (state.filters.q.trim()) filters.q = state.filters.q.trim();
+      if (state.filters.tags.trim()) filters.tags = state.filters.tags.trim();
+      if (state.filters.date_from.trim()) filters.date_from = state.filters.date_from.trim();
+      if (state.filters.date_to.trim()) filters.date_to = state.filters.date_to.trim();
+      if (state.filters.orientation.trim()) filters.orientation = state.filters.orientation.trim();
+      if (state.selectedFolder) filters.folder = state.selectedFolder;
+
+      try {
+        const created = await api("/api/smart-albums", "POST", {
+          name: name.trim(),
+          icon: "📁",
+          filters,
+          job_id: state.jobId,
+        });
+        state.activeSmartAlbumId = created.id;
+        await loadSmartAlbums();
+        syncFilterUI();
+      } catch (err) {
+        showToast(`Error al guardar álbum: ${err.message}`, "warn");
+      }
+    };
+  }
+
   if ($("btn-open-dest")) {
     $("btn-open-dest").onclick = async () => {
       try {
@@ -1528,5 +1815,7 @@ function bindEvents() {
 
 refreshHealth();
 bindEvents();
+syncFilterUI();
+loadSmartAlbums();
 updateExportButtonState();
 connectSSE();

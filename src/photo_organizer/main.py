@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from datetime import datetime
+from datetime import datetime, timezone
 from photo_organizer.ai_classifier import (
     DEFAULT_AGY_MODEL,
     GeminiClassifier,
@@ -341,12 +341,136 @@ class _LocalAppCore:
     def scan_status(self) -> dict[str, Any]:
         return self.orchestrator.current_snapshot.to_dict()
 
+    @staticmethod
+    def _normalize_smart_filters(raw: dict[str, Any] | None) -> dict[str, str]:
+        if not isinstance(raw, dict):
+            return {}
+        allowed = ("q", "tags", "date_from", "date_to", "orientation", "folder")
+        cleaned: dict[str, str] = {}
+        for key in allowed:
+            val = raw.get(key)
+            if val is None:
+                continue
+            if isinstance(val, list):
+                joined = ",".join(str(v).strip() for v in val if str(v).strip())
+                if joined:
+                    cleaned[key] = joined
+            else:
+                text = str(val).strip()
+                if text:
+                    cleaned[key] = text
+        return cleaned
+
+    @staticmethod
+    def _build_media_filter_clause(
+        job_id: str,
+        *,
+        folder: str | None = None,
+        q: str | None = None,
+        tags: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        orientation: str | None = None,
+    ) -> tuple[str, list[Any]]:
+        clauses: list[str] = ["job_id = ?"]
+        params: list[Any] = [job_id]
+
+        if folder and folder.strip():
+            clauses.append("target_folder = ?")
+            params.append(folder.strip())
+
+        if q and q.strip():
+            escaped = (
+                q.strip()
+                .lower()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            like_pat = f"%{escaped}%"
+            clauses.append(
+                "("
+                "LOWER(COALESCE(target_filename, '')) LIKE ? ESCAPE '\\' OR "
+                "LOWER(COALESCE(target_folder, '')) LIKE ? ESCAPE '\\' OR "
+                "LOWER(COALESCE(location_label, '')) LIKE ? ESCAPE '\\' OR "
+                "LOWER(COALESCE(source_path, '')) LIKE ? ESCAPE '\\' OR "
+                "LOWER(COALESCE(metadata_json, '')) LIKE ? ESCAPE '\\'"
+                ")"
+            )
+            params.extend([like_pat] * 5)
+
+        if tags and tags.strip():
+            tag_list = [t.strip().lower() for t in tags.split(",") if t.strip()]
+            for tag in tag_list:
+                clauses.append(
+                    "json_valid(metadata_json) = 1 AND EXISTS ("
+                    "SELECT 1 FROM json_each(COALESCE(json_extract(metadata_json, '$.tags'), '[]')) "
+                    "WHERE LOWER(CAST(value AS TEXT)) = ?"
+                    ")"
+                )
+                params.append(tag)
+
+        if date_from and date_from.strip():
+            clauses.append("captured_at IS NOT NULL AND substr(captured_at, 1, 10) >= ?")
+            params.append(date_from.strip()[:10])
+
+        if date_to and date_to.strip():
+            clauses.append("captured_at IS NOT NULL AND substr(captured_at, 1, 10) <= ?")
+            params.append(date_to.strip()[:10])
+
+        if orientation and orientation.strip():
+            ori = orientation.strip().lower()
+            w_expr = "CAST(json_extract(metadata_json, '$.width') AS REAL)"
+            h_expr = "CAST(json_extract(metadata_json, '$.height') AS REAL)"
+            if ori == "landscape":
+                clauses.append(
+                    f"json_valid(metadata_json) = 1 AND {w_expr} > {h_expr} AND {h_expr} > 0"
+                )
+            elif ori == "portrait":
+                clauses.append(
+                    f"json_valid(metadata_json) = 1 AND {h_expr} > {w_expr} AND {w_expr} > 0"
+                )
+            elif ori == "square":
+                clauses.append(
+                    f"json_valid(metadata_json) = 1 AND {w_expr} = {h_expr} AND {w_expr} > 0"
+                )
+
+        return " AND ".join(clauses), params
+
+    def _count_filtered_items(
+        self,
+        conn: Any,
+        job_id: str | None,
+        filters: dict[str, Any],
+    ) -> int:
+        if not job_id:
+            return 0
+        where_sql, params = self._build_media_filter_clause(
+            job_id,
+            folder=filters.get("folder"),
+            q=filters.get("q"),
+            tags=filters.get("tags"),
+            date_from=filters.get("date_from"),
+            date_to=filters.get("date_to"),
+            orientation=filters.get("orientation"),
+        )
+        row = conn.execute(
+            f"SELECT COUNT(*) AS cnt FROM media_items WHERE {where_sql}",
+            tuple(params),
+        ).fetchone()
+        return int(row["cnt"]) if row else 0
+
     def get_tree(
         self,
         job_id: str | None = None,
         folder: str | None = None,
         page: int = 1,
         page_size: int = 50,
+        q: str | None = None,
+        tags: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        orientation: str | None = None,
     ) -> dict[str, Any]:
         jid = job_id or self.state["active_job_id"] or self.orchestrator.current_snapshot.job_id
         if not jid:
@@ -379,38 +503,31 @@ class _LocalAppCore:
                 for name in sorted(folder_counts.keys())
             ]
 
-            if folder:
-                count_row = conn.execute(
-                    "SELECT COUNT(*) AS cnt FROM media_items WHERE job_id = ? AND target_folder = ?",
-                    (jid, folder),
-                ).fetchone()
-                item_rows = conn.execute(
-                    """
-                    SELECT id, target_folder, target_filename, captured_at, location_label,
-                           is_duplicate, is_placeholder, export_state, route_reason
-                    FROM media_items
-                    WHERE job_id = ? AND target_folder = ?
-                    ORDER BY target_filename ASC
-                    LIMIT ? OFFSET ?
-                    """,
-                    (jid, folder, page_size, offset),
-                ).fetchall()
-            else:
-                count_row = conn.execute(
-                    "SELECT COUNT(*) AS cnt FROM media_items WHERE job_id = ?",
-                    (jid,),
-                ).fetchone()
-                item_rows = conn.execute(
-                    """
-                    SELECT id, target_folder, target_filename, captured_at, location_label,
-                           is_duplicate, is_placeholder, export_state, route_reason
-                    FROM media_items
-                    WHERE job_id = ?
-                    ORDER BY target_folder ASC, target_filename ASC
-                    LIMIT ? OFFSET ?
-                    """,
-                    (jid, page_size, offset),
-                ).fetchall()
+            where_sql, params = self._build_media_filter_clause(
+                jid,
+                folder=folder,
+                q=q,
+                tags=tags,
+                date_from=date_from,
+                date_to=date_to,
+                orientation=orientation,
+            )
+            count_row = conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM media_items WHERE {where_sql}",
+                tuple(params),
+            ).fetchone()
+            order_sql = "target_filename ASC" if folder else "target_folder ASC, target_filename ASC"
+            item_rows = conn.execute(
+                f"""
+                SELECT id, target_folder, target_filename, captured_at, location_label,
+                       is_duplicate, is_placeholder, export_state, route_reason
+                FROM media_items
+                WHERE {where_sql}
+                ORDER BY {order_sql}
+                LIMIT ? OFFSET ?
+                """,
+                tuple([*params, page_size, offset]),
+            ).fetchall()
         finally:
             conn.close()
 
@@ -423,6 +540,140 @@ class _LocalAppCore:
             "page_size": page_size,
             "total": total,
         }
+
+    def _serialize_smart_album(self, conn: Any, row: Any, job_id: str | None) -> dict[str, Any]:
+        try:
+            filters = json.loads(row["filters_json"] or "{}")
+            if not isinstance(filters, dict):
+                filters = {}
+        except Exception:
+            filters = {}
+        count = self._count_filtered_items(conn, job_id, filters)
+        return {
+            "id": str(row["id"]),
+            "name": str(row["name"]),
+            "icon": str(row["icon"] or "📁"),
+            "filters_json": str(row["filters_json"] or "{}"),
+            "filters": filters,
+            "count": count,
+            "created_at": str(row["created_at"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def list_smart_albums(self, job_id: str | None = None) -> dict[str, Any]:
+        jid = job_id or self.state["active_job_id"] or self.orchestrator.current_snapshot.job_id
+        conn = open_connection(self.cfg.db_path)
+        try:
+            rows = conn.execute(
+                """
+                SELECT id, name, icon, filters_json, created_at, updated_at
+                FROM smart_albums
+                ORDER BY created_at ASC, name ASC
+                """
+            ).fetchall()
+            albums = [self._serialize_smart_album(conn, r, jid) for r in rows]
+        finally:
+            conn.close()
+        return {"albums": albums}
+
+    def create_smart_album(self, body: dict[str, Any], job_id: str | None = None) -> dict[str, Any]:
+        name = str(body.get("name") or "").strip()
+        if not name:
+            raise _ApiError(400, "El nombre del álbum inteligente es obligatorio")
+        icon = str(body.get("icon") or "📁").strip() or "📁"
+        raw_filters = body.get("filters")
+        if raw_filters is None and isinstance(body.get("filters_json"), str):
+            try:
+                raw_filters = json.loads(body["filters_json"])
+            except json.JSONDecodeError as exc:
+                raise _ApiError(400, f"filters_json inválido: {exc}") from exc
+        filters = self._normalize_smart_filters(raw_filters)
+        filters_json = json.dumps(filters, ensure_ascii=False)
+        album_id = f"sa-{uuid.uuid4().hex[:12]}"
+        now = datetime.now(timezone.utc).isoformat()
+        jid = job_id or body.get("job_id") or self.state["active_job_id"] or self.orchestrator.current_snapshot.job_id
+
+        conn = open_connection(self.cfg.db_path)
+        try:
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO smart_albums (id, name, icon, filters_json, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (album_id, name, icon, filters_json, now, now),
+                )
+            row = conn.execute(
+                "SELECT id, name, icon, filters_json, created_at, updated_at FROM smart_albums WHERE id = ?",
+                (album_id,),
+            ).fetchone()
+            return self._serialize_smart_album(conn, row, jid)
+        finally:
+            conn.close()
+
+    def update_smart_album(
+        self, album_id: str, body: dict[str, Any], job_id: str | None = None
+    ) -> dict[str, Any]:
+        jid = job_id or body.get("job_id") or self.state["active_job_id"] or self.orchestrator.current_snapshot.job_id
+        conn = open_connection(self.cfg.db_path)
+        try:
+            existing = conn.execute(
+                "SELECT id, name, icon, filters_json, created_at, updated_at FROM smart_albums WHERE id = ?",
+                (album_id,),
+            ).fetchone()
+            if not existing:
+                raise _ApiError(404, "Álbum inteligente no encontrado")
+
+            name = str(existing["name"])
+            if "name" in body:
+                candidate = str(body.get("name") or "").strip()
+                if not candidate:
+                    raise _ApiError(400, "El nombre del álbum inteligente es obligatorio")
+                name = candidate
+
+            icon = str(existing["icon"] or "📁")
+            if "icon" in body:
+                icon = str(body.get("icon") or "📁").strip() or "📁"
+
+            filters_json = str(existing["filters_json"] or "{}")
+            if "filters" in body or "filters_json" in body:
+                raw_filters = body.get("filters")
+                if raw_filters is None and isinstance(body.get("filters_json"), str):
+                    try:
+                        raw_filters = json.loads(body["filters_json"])
+                    except json.JSONDecodeError as exc:
+                        raise _ApiError(400, f"filters_json inválido: {exc}") from exc
+                filters = self._normalize_smart_filters(raw_filters)
+                filters_json = json.dumps(filters, ensure_ascii=False)
+
+            now = datetime.now(timezone.utc).isoformat()
+            with conn:
+                conn.execute(
+                    """
+                    UPDATE smart_albums
+                    SET name = ?, icon = ?, filters_json = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (name, icon, filters_json, now, album_id),
+                )
+            row = conn.execute(
+                "SELECT id, name, icon, filters_json, created_at, updated_at FROM smart_albums WHERE id = ?",
+                (album_id,),
+            ).fetchone()
+            return self._serialize_smart_album(conn, row, jid)
+        finally:
+            conn.close()
+
+    def delete_smart_album(self, album_id: str) -> dict[str, Any]:
+        conn = open_connection(self.cfg.db_path)
+        try:
+            with conn:
+                cur = conn.execute("DELETE FROM smart_albums WHERE id = ?", (album_id,))
+            if cur.rowcount == 0:
+                raise _ApiError(404, "Álbum inteligente no encontrado")
+            return {"deleted": True, "id": album_id}
+        finally:
+            conn.close()
 
     def rename_folder(self, job_id: str, old_folder: str, new_folder: str) -> dict[str, Any]:
         conn = open_connection(self.cfg.db_path)
@@ -1592,6 +1843,20 @@ if FASTAPI_AVAILABLE:
         job_id: str | None = None
         resume: bool = False
 
+    class SmartAlbumCreateRequest(BaseModel):
+        name: str
+        icon: str = "📁"
+        filters: dict[str, Any] | None = None
+        filters_json: str | None = None
+        job_id: str | None = None
+
+    class SmartAlbumUpdateRequest(BaseModel):
+        name: str | None = None
+        icon: str | None = None
+        filters: dict[str, Any] | None = None
+        filters_json: str | None = None
+        job_id: str | None = None
+
 
 def create_app(config: OrganizerConfig | None = None) -> Any:
     """Create and configure the local Photo Organizer FastAPI application."""
@@ -1753,8 +2018,60 @@ def create_app(config: OrganizerConfig | None = None) -> Any:
         folder: str | None = None,
         page: int = Query(default=1, ge=1),
         page_size: int = Query(default=50, ge=1, le=200),
+        q: str | None = None,
+        tags: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        orientation: str | None = None,
     ) -> dict[str, Any]:
-        return await asyncio.to_thread(core.get_tree, job_id, folder, page, page_size)
+        return await asyncio.to_thread(
+            core.get_tree,
+            job_id,
+            folder,
+            page,
+            page_size,
+            q,
+            tags,
+            date_from,
+            date_to,
+            orientation,
+        )
+
+    @app.get("/api/smart-albums")
+    async def list_smart_albums(job_id: str | None = None) -> dict[str, Any]:
+        return await asyncio.to_thread(core.list_smart_albums, job_id)
+
+    @app.post("/api/smart-albums", status_code=201)
+    async def create_smart_album(payload: SmartAlbumCreateRequest) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(
+                core.create_smart_album,
+                payload.model_dump(exclude_none=True),
+                payload.job_id,
+            )
+        except _ApiError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.put("/api/smart-albums/{album_id}")
+    async def update_smart_album(
+        album_id: str, payload: SmartAlbumUpdateRequest
+    ) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(
+                core.update_smart_album,
+                album_id,
+                payload.model_dump(exclude_unset=True),
+                payload.job_id,
+            )
+        except _ApiError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    @app.delete("/api/smart-albums/{album_id}")
+    async def delete_smart_album(album_id: str) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(core.delete_smart_album, album_id)
+        except _ApiError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     @app.post("/api/tree/folders/rename")
     async def rename_folder(payload: FolderRenameRequest) -> dict[str, Any]:
@@ -2000,7 +2317,29 @@ def _make_stdlib_handler(core: _LocalAppCore) -> type[http.server.BaseHTTPReques
                     folder = qs.get("folder", [None])[0]
                     page = int(qs.get("page", ["1"])[0])
                     page_size = int(qs.get("page_size", ["50"])[0])
-                    self._send_json(200, core.get_tree(job_id, folder, page, page_size))
+                    q = qs.get("q", [None])[0]
+                    tags = qs.get("tags", [None])[0]
+                    date_from = qs.get("date_from", [None])[0]
+                    date_to = qs.get("date_to", [None])[0]
+                    orientation = qs.get("orientation", [None])[0]
+                    self._send_json(
+                        200,
+                        core.get_tree(
+                            job_id,
+                            folder,
+                            page,
+                            page_size,
+                            q=q,
+                            tags=tags,
+                            date_from=date_from,
+                            date_to=date_to,
+                            orientation=orientation,
+                        ),
+                    )
+                elif path == "/api/smart-albums":
+                    qs = parse_qs(parsed.query)
+                    job_id = qs.get("job_id", [None])[0]
+                    self._send_json(200, core.list_smart_albums(job_id))
                 elif path == "/api/tree/plan/export":
                     qs = parse_qs(parsed.query)
                     job_id = qs.get("job_id", [None])[0]
@@ -2168,10 +2507,42 @@ def _make_stdlib_handler(core: _LocalAppCore) -> type[http.server.BaseHTTPReques
                         200,
                         core.update_face_cluster_entry(cluster_id, label=label, ignored=ignored),
                     )
+                elif path == "/api/smart-albums":
+                    self._send_json(201, core.create_smart_album(body, body.get("job_id")))
                 elif path == "/api/system/open-folder":
                     self._send_json(
                         200,
                         core.open_system_folder(body.get("job_id"), body.get("path")),
+                    )
+                else:
+                    self._send_json(404, {"detail": "Not found"})
+            except _ApiError as exc:
+                self._send_json(exc.status_code, {"detail": exc.detail})
+            except (KeyError, ValueError, json.JSONDecodeError) as exc:
+                self._send_json(400, {"detail": str(exc)})
+            except Exception as exc:
+                self._send_json(500, {"detail": str(exc)})
+
+        def do_PUT(self) -> None:  # noqa: N802
+            ok, reason = _is_allowed_origin(
+                "PUT",
+                self.headers.get("Host") or "",
+                self.headers.get("Origin"),
+            )
+            if not ok:
+                self._send_json(403, {"detail": reason})
+                return
+
+            parsed = urlparse(self.path)
+            path = parsed.path
+            try:
+                body = self._read_json()
+                if path.startswith("/api/smart-albums/"):
+                    album_id = path[len("/api/smart-albums/") :].strip("/")
+                    if not album_id or "/" in album_id:
+                        raise _ApiError(404, "Not found")
+                    self._send_json(
+                        200, core.update_smart_album(album_id, body, body.get("job_id"))
                     )
                 else:
                     self._send_json(404, {"detail": "Not found"})
@@ -2199,6 +2570,11 @@ def _make_stdlib_handler(core: _LocalAppCore) -> type[http.server.BaseHTTPReques
                     if not person_id or "/" in person_id:
                         raise _ApiError(404, "Not found")
                     self._send_json(200, core.delete_person(person_id))
+                elif path.startswith("/api/smart-albums/"):
+                    album_id = path[len("/api/smart-albums/") :].strip("/")
+                    if not album_id or "/" in album_id:
+                        raise _ApiError(404, "Not found")
+                    self._send_json(200, core.delete_smart_album(album_id))
                 else:
                     self._send_json(404, {"detail": "Not found"})
             except _ApiError as exc:

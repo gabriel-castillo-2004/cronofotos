@@ -4,3 +4,11 @@ __pycache__/
 .venv/
 venv/
 .agent-factory/
+downloads/
+*.mp3
+*.webm
+*.m4a
+data/organizer.db
+data/organizer.db-*
+data/organizer.db.bak
+data/thumbs/
